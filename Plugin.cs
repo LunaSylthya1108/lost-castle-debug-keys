@@ -49,9 +49,13 @@ namespace LostCastleDebug
 
         private GUIStyle windowStyle;
         private GUIStyle tabStyle;
+        private GUIStyle tabActiveStyle;
         private GUIStyle entryStyle;
         private GUIStyle labelStyle;
+        private GUIStyle dimStyle;
+        private GUIStyle headerStyle;
         private GUIStyle searchStyle;
+        private Texture2D texAccent;
         private Font uiFont;
 
         private float savedTimeScale = 1f;
@@ -482,6 +486,12 @@ namespace LostCastleDebug
 
         // === 收藏夹持久化 ===
         private string FavorPath => System.IO.Path.Combine(Application.dataPath, "..", "BepInEx", "config", "lostcastle.favorites.json");
+        [Serializable]
+        private class FavoritesFile
+        {
+            public List<string> items = new List<string>();
+        }
+
         private void LoadFavorites()
         {
             try
@@ -489,13 +499,37 @@ namespace LostCastleDebug
                 string p = FavorPath;
                 if (!System.IO.File.Exists(p)) return;
                 string json = System.IO.File.ReadAllText(p);
-                var arr = UnityEngine.JsonUtility.FromJson<string[]>(json);
-                if (arr != null)
+                if (string.IsNullOrEmpty(json)) return;
+                favorites.Clear();
+                // JsonUtility 不支持顶层数组, 新格式为 { "items": [...] }; 兼容旧数组格式
+                if (json.TrimStart().StartsWith("{"))
                 {
-                    foreach (var s in arr) favorites.Add(s);
+                    FavoritesFile data = UnityEngine.JsonUtility.FromJson<FavoritesFile>(json);
+                    if (data != null && data.items != null)
+                    {
+                        for (int i = 0; i < data.items.Count; i++)
+                        {
+                            if (!string.IsNullOrEmpty(data.items[i])) favorites.Add(data.items[i]);
+                        }
+                    }
                 }
+                else
+                {
+                    string[] arr = UnityEngine.JsonUtility.FromJson<string[]>(json);
+                    if (arr != null)
+                    {
+                        for (int i = 0; i < arr.Length; i++)
+                        {
+                            if (!string.IsNullOrEmpty(arr[i])) favorites.Add(arr[i]);
+                        }
+                    }
+                }
+                SingleLog.Log.LogInfo("[FAV] loaded " + favorites.Count + " favorites");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[FAV] load failed: " + ex.Message);
+            }
         }
         private void SaveFavorites()
         {
@@ -504,10 +538,18 @@ namespace LostCastleDebug
                 string p = FavorPath;
                 string dir = System.IO.Path.GetDirectoryName(p);
                 System.IO.Directory.CreateDirectory(dir);
-                var arr = favorites.ToArray();
-                System.IO.File.WriteAllText(p, UnityEngine.JsonUtility.ToJson(arr));
+                FavoritesFile data = new FavoritesFile();
+                foreach (string n in favorites)
+                {
+                    data.items.Add(n);
+                }
+                System.IO.File.WriteAllText(p, UnityEngine.JsonUtility.ToJson(data));
+                SingleLog.Log.LogInfo("[FAV] saved " + data.items.Count + " favorites");
             }
-            catch { }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[FAV] save failed: " + ex.Message);
+            }
         }
         private void ToggleFavorite(string name)
         {
@@ -547,25 +589,45 @@ namespace LostCastleDebug
             r = default(Rect);
             try
             {
-                // Rect.ToString() -> "Rect (x, y, w, h)"
-                string inner = s.Trim();
-                if (inner.StartsWith("Rect (") && inner.EndsWith(")"))
+                // 兼容两种格式:
+                //   Rect.ToString() -> "(x:40.00, y:30.00, width:1000.00, height:794.00)"
+                //   手写格式       -> "Rect (40, 30, 1000, 720)" / "40,30,1000,720"
+                string inner = (s ?? "").Trim();
+                if (inner.StartsWith("Rect"))
                 {
-                    inner = inner.Substring(6, inner.Length - 7);
+                    inner = inner.Substring(4).Trim();
                 }
-                var parts = inner.Split(',');
-                if (parts.Length == 4)
+                if (inner.StartsWith("(") && inner.EndsWith(")"))
                 {
-                    float x = float.Parse(parts[0].Trim());
-                    float y = float.Parse(parts[1].Trim());
-                    float w = float.Parse(parts[2].Trim());
-                    float h = float.Parse(parts[3].Trim());
-                    r = new Rect(x, y, w, h);
-                    return true;
+                    inner = inner.Substring(1, inner.Length - 2);
                 }
+                string[] parts = inner.Split(',');
+                if (parts.Length != 4)
+                {
+                    return false;
+                }
+                float[] v = new float[4];
+                for (int i = 0; i < 4; i++)
+                {
+                    string token = parts[i].Trim();
+                    int colon = token.LastIndexOf(':');
+                    if (colon >= 0)
+                    {
+                        token = token.Substring(colon + 1);
+                    }
+                    if (!float.TryParse(token.Trim(), System.Globalization.NumberStyles.Float,
+                            System.Globalization.CultureInfo.InvariantCulture, out v[i]))
+                    {
+                        return false;
+                    }
+                }
+                r = new Rect(v[0], v[1], v[2], v[3]);
+                return true;
+            }
+            catch
+            {
                 return false;
             }
-            catch { return false; }
         }
         private void SaveWindowRect()
         {
@@ -1319,24 +1381,128 @@ namespace LostCastleDebug
             {
                 uiFont = null;
             }
+            Color panel = HexColor("20252F");
+            Color border = HexColor("333C4B");
+            Color btn = HexColor("262D39");
+            Color btnHover = HexColor("313A49");
+            Color accent = HexColor("3DDC97");
+            Color text = HexColor("D8DFE9");
+            Color dim = HexColor("8B94A5");
+            Color row = HexColor("1C212A");
+            Color rowHover = HexColor("2B3342");
+
+            Texture2D texWindow = BorderTex(panel, border, 8);
+            Texture2D texBtn = BorderTex(btn, border, 8);
+            Texture2D texBtnHover = BorderTex(btnHover, border, 8);
+            Texture2D texTabActive = BorderTex(accent, accent, 8);
+            Texture2D texRow = BorderTex(row, row, 8);
+            Texture2D texRowHover = BorderTex(rowHover, rowHover, 8);
+            Texture2D texField = BorderTex(HexColor("161A21"), border, 8);
+            texAccent = SolidTex(accent);
+
             windowStyle = new GUIStyle(GUI.skin.window);
+            windowStyle.normal.background = texWindow;
+            windowStyle.onNormal.background = texWindow;
+            windowStyle.normal.textColor = text;
+            windowStyle.onNormal.textColor = text;
+            windowStyle.fontSize = 15;
+            windowStyle.fontStyle = FontStyle.Bold;
+
             tabStyle = new GUIStyle(GUI.skin.button);
-            entryStyle = new GUIStyle(GUI.skin.button) { alignment = TextAnchor.MiddleLeft };
-            labelStyle = new GUIStyle(GUI.skin.label) { alignment = TextAnchor.MiddleLeft };
+            tabStyle.fontSize = 14;
+            tabStyle.normal.background = texBtn;
+            tabStyle.hover.background = texBtnHover;
+            tabStyle.active.background = texBtnHover;
+            tabStyle.normal.textColor = text;
+            tabStyle.hover.textColor = Color.white;
+            tabStyle.active.textColor = Color.white;
+
+            tabActiveStyle = new GUIStyle(tabStyle);
+            tabActiveStyle.fontStyle = FontStyle.Bold;
+            tabActiveStyle.normal.background = texTabActive;
+            tabActiveStyle.hover.background = texTabActive;
+            tabActiveStyle.normal.textColor = HexColor("0D1411");
+            tabActiveStyle.hover.textColor = HexColor("0D1411");
+
+            entryStyle = new GUIStyle(GUI.skin.button);
+            entryStyle.fontSize = 14;
+            entryStyle.alignment = TextAnchor.MiddleLeft;
+            entryStyle.normal.background = texRow;
+            entryStyle.hover.background = texRowHover;
+            entryStyle.active.background = texRowHover;
+            entryStyle.normal.textColor = text;
+            entryStyle.hover.textColor = Color.white;
+            entryStyle.active.textColor = Color.white;
+            entryStyle.padding = new RectOffset(10, 8, 2, 2);
+
+            labelStyle = new GUIStyle(GUI.skin.label);
+            labelStyle.fontSize = 14;
+            labelStyle.alignment = TextAnchor.MiddleLeft;
+            labelStyle.normal.textColor = text;
+
+            dimStyle = new GUIStyle(labelStyle);
+            dimStyle.normal.textColor = dim;
+            dimStyle.fontSize = 12;
+
+            headerStyle = new GUIStyle(labelStyle);
+            headerStyle.fontSize = 15;
+            headerStyle.fontStyle = FontStyle.Bold;
+            headerStyle.normal.textColor = accent;
+
             searchStyle = new GUIStyle(GUI.skin.textField);
+            searchStyle.fontSize = 14;
+            searchStyle.normal.background = texField;
+            searchStyle.focused.background = texField;
+            searchStyle.normal.textColor = text;
+            searchStyle.focused.textColor = text;
+            searchStyle.padding = new RectOffset(8, 8, 4, 4);
+
             if (uiFont != null)
             {
                 windowStyle.font = uiFont;
                 tabStyle.font = uiFont;
+                tabActiveStyle.font = uiFont;
                 entryStyle.font = uiFont;
                 labelStyle.font = uiFont;
+                dimStyle.font = uiFont;
+                headerStyle.font = uiFont;
                 searchStyle.font = uiFont;
             }
-            windowStyle.fontSize = 15;
-            tabStyle.fontSize = 14;
-            entryStyle.fontSize = 14;
-            labelStyle.fontSize = 14;
-            searchStyle.fontSize = 14;
+        }
+
+        private static Color HexColor(string hex)
+        {
+            Color c;
+            if (ColorUtility.TryParseHtmlString("#" + hex, out c))
+            {
+                return c;
+            }
+            return Color.white;
+        }
+
+        private static Texture2D SolidTex(Color c)
+        {
+            Texture2D t = new Texture2D(1, 1, TextureFormat.RGBA32, false);
+            t.SetPixel(0, 0, c);
+            t.Apply();
+            t.hideFlags = HideFlags.DontSave;
+            return t;
+        }
+
+        private static Texture2D BorderTex(Color fill, Color border, int size)
+        {
+            Texture2D t = new Texture2D(size, size, TextureFormat.RGBA32, false);
+            for (int y = 0; y < size; y++)
+            {
+                for (int x = 0; x < size; x++)
+                {
+                    bool edge = x == 0 || y == 0 || x == size - 1 || y == size - 1;
+                    t.SetPixel(x, y, edge ? border : fill);
+                }
+            }
+            t.Apply();
+            t.hideFlags = HideFlags.DontSave;
+            return t;
         }
 
         private static bool FontHasCJK(Font f)
@@ -1478,6 +1644,12 @@ namespace LostCastleDebug
                 SetBrowser(false);
             }
             GUILayout.EndHorizontal();
+            // 页签下方的强调线
+            Rect accentLine = GUILayoutUtility.GetRect(0f, 2f, GUILayout.ExpandWidth(true));
+            if (texAccent != null)
+            {
+                GUI.DrawTexture(accentLine, texAccent);
+            }
 
             GUILayout.BeginVertical(GUILayout.ExpandHeight(true));
             switch (masterTab)
@@ -1492,16 +1664,20 @@ namespace LostCastleDebug
             GUILayout.EndVertical();
 
             GUILayout.BeginHorizontal();
-            GUILayout.Label("提示：Shift+点击 = 刷 5 个；点 ♥ 收藏（收藏项自动置顶）", labelStyle);
+            GUILayout.Label("Shift+点击 = 刷 5 个　·　♥ 收藏后自动置顶", dimStyle);
             GUILayout.FlexibleSpace();
-            GUILayout.Label("F2 开关面板", labelStyle);
+            GUILayout.Label("拖动页签栏空白处移动窗口　·　F2 开关", dimStyle);
             GUILayout.EndHorizontal();
+
+            // 顶部拖动区（页签与空白处）
+            GUI.DragWindow(new Rect(0f, 0f, 10000f, 34f));
         }
 
         private void MasterTab(string text, int index)
         {
             bool isOn = masterTab == index;
-            if (GUILayout.Button(isOn ? "▼ " + text : text, tabStyle, GUILayout.Height(30), GUILayout.Width(104)))
+            GUIStyle style = isOn ? tabActiveStyle : tabStyle;
+            if (GUILayout.Button((isOn ? "● " : "") + text, style, GUILayout.Height(32), GUILayout.Width(104)))
             {
                 masterTab = index;
             }
