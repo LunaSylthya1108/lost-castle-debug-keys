@@ -392,7 +392,7 @@ namespace LostCastleDebug
             return dd.heros[0];
         }
 
-        /// <summary>时限合约：倒计时结束后每秒扣 1% 最大生命，最低保留 1 点。</summary>
+        /// <summary>时限合约：倒计时结束后每秒扣 1% 最大生命，最低保留最大生命的 40%。</summary>
         private static void TickTimeLimit()
         {
             int lv = TimeLimitLevel;
@@ -433,14 +433,16 @@ namespace LostCastleDebug
                     return;
                 }
                 int hp = pi.CurrentHp;
-                if (hp <= 1)
+                // 时限不把生命压到最大生命的 40% 以下
+                int floorHp = Mathf.Max(1, Mathf.CeilToInt(pi.maxHp * 0.4f));
+                if (hp <= floorHp)
                 {
                     return;
                 }
                 int dmg = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * 0.01f));
-                if (hp - dmg < 1)
+                if (hp - dmg < floorHp)
                 {
-                    dmg = hp - 1;
+                    dmg = hp - floorHp;
                 }
                 pi.CurrentHp = hp - dmg;
                 timePenaltyHp += dmg;
@@ -706,7 +708,7 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>荆棘合约：我方攻击敌人时按伤害比例反噬自身，最低保留 1 点生命。</summary>
+        /// <summary>荆棘合约：我方攻击敌人时按伤害比例反噬自身，最低保留最大生命的 40%。</summary>
         private static void ApplyReflect(HeroBase h, int damage)
         {
             int lv = ReflectLevel;
@@ -722,12 +724,14 @@ namespace LostCastleDebug
                     return;
                 }
                 int hp = pi.CurrentHp;
-                if (hp <= 1)
+                // 荆棘不把生命压到最大生命的 40% 以下
+                int floorHp = Mathf.Max(1, Mathf.CeilToInt(pi.maxHp * 0.4f));
+                if (hp <= floorHp)
                 {
                     return;
                 }
                 int dmg = Mathf.Max(1, Mathf.RoundToInt(damage * 0.03f * lv));
-                pi.CurrentHp = Mathf.Max(1, hp - dmg);
+                pi.CurrentHp = Mathf.Max(floorHp, hp - dmg);
             }
             catch (Exception ex)
             {

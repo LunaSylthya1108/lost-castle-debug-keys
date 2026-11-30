@@ -216,10 +216,10 @@ namespace LostCastleDebug
             ContractRegenLevel = Config.Bind("Contracts", "RegenLevel", 0, "再生: 敌人每秒回复 0.5% 最大生命/级");
             ContractFragileLevel = Config.Bind("Contracts", "FragileLevel", 0, "脆弱: 玩家受到伤害 +10%/级");
             ContractFrenzyLevel = Config.Bind("Contracts", "FrenzyLevel", 0, "狂乱: 敌人残血(30%以下)时伤害 +50%/级");
-            ContractTimeLimitLevel = Config.Bind("Contracts", "TimeLimitLevel", 0, "时限: 每关限时 5/4/3 分钟, 超时每秒 -1% 最大生命 (0~3)");
+            ContractTimeLimitLevel = Config.Bind("Contracts", "TimeLimitLevel", 0, "时限: 每关限时 5/4/3 分钟, 超时每秒 -1% 最大生命, 最低保留 40% (0~3)");
             ContractEliteLevel = Config.Bind("Contracts", "EliteLevel", 0, "精英化: 8%/级 概率刷新强化精英 (生命x2/攻击x1.5/体型x1.2)");
             ContractBurdenLevel = Config.Bind("Contracts", "BurdenLevel", 0, "负重: 我方移速与攻速 -8%/级");
-            ContractReflectLevel = Config.Bind("Contracts", "ReflectLevel", 0, "荆棘: 我方攻击时受到 3%/级 反伤");
+            ContractReflectLevel = Config.Bind("Contracts", "ReflectLevel", 0, "荆棘: 我方攻击时受到 3%/级 反伤 (最低保留 40%)");
             ContractSuicideLevel = Config.Bind("Contracts", "SuicideLevel", 0, "自爆: 敌人死亡时对 3 格内英雄造成 4%/级 最大生命伤害");
             ContractBarrenLevel = Config.Bind("Contracts", "BarrenLevel", 0, "资源枯竭: 金币/装备掉落 -12%/级");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
@@ -1838,10 +1838,10 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#07", Name = "源石环境：再生", Effect = "敌人回血 0.5%/级", Entry = ContractRegenLevel, Max = 5 },
                     new ContractDef { Id = "#08", Name = "战术限制：无防护", Effect = "玩家承伤 +10%/级", Entry = ContractFragileLevel, Max = 5 },
                     new ContractDef { Id = "#09", Name = "协同：狂乱", Effect = "敌人残血伤害 +50%/级", Entry = ContractFrenzyLevel, Max = 5 },
-                    new ContractDef { Id = "#10", Name = "战术限制：时限", Effect = "5/4/3 分钟，超时 -1% 生命/秒（换房恢复）", Entry = ContractTimeLimitLevel, Max = 3 },
+                    new ContractDef { Id = "#10", Name = "战术限制：时限", Effect = "5/4/3 分钟，超时 -1%/秒（≥40%，换房恢复）", Entry = ContractTimeLimitLevel, Max = 3 },
                     new ContractDef { Id = "#11", Name = "协同：精英化", Effect = "8%/级 概率精英", Entry = ContractEliteLevel, Max = 5 },
                     new ContractDef { Id = "#12", Name = "战术限制：负重", Effect = "我方移速/攻速 -8%/级", Entry = ContractBurdenLevel, Max = 5 },
-                    new ContractDef { Id = "#13", Name = "源石环境：荆棘", Effect = "攻击反噬 3%/级", Entry = ContractReflectLevel, Max = 5 },
+                    new ContractDef { Id = "#13", Name = "源石环境：荆棘", Effect = "攻击反噬 3%/级（≥40%）", Entry = ContractReflectLevel, Max = 5 },
                     new ContractDef { Id = "#14", Name = "源石环境：自爆", Effect = "死亡爆炸 4% 生命/级", Entry = ContractSuicideLevel, Max = 5 },
                     new ContractDef { Id = "#15", Name = "环境：资源枯竭", Effect = "金币/装备掉落 -12%/级", Entry = ContractBarrenLevel, Max = 5 },
                 };
@@ -1980,7 +1980,7 @@ namespace LostCastleDebug
                 {
                     int sec = Mathf.CeilToInt(LunaticMode.TimeRemaining);
                     GUILayout.Label("时限剩余：" + (sec / 60) + ":" + (sec % 60).ToString("D2")
-                        + "（超时后每秒 -1% 最大生命，进入下一个房间恢复）", dimStyle);
+                        + "（超时后每秒 -1% 最大生命，最低 40%，进入下一个房间恢复）", dimStyle);
                 }
             }
 
