@@ -2124,16 +2124,16 @@ namespace LostCastleDebug
 
                 GUILayout.Space(8f);
                 GUILayout.Label("—— 危机合约 RISK ——", headerStyle);
-                ContractRow("生命膨胀  敌HP +40%/Lv", ContractHpLevel);
-                ContractRow("火力压制  敌伤 +30%/Lv", ContractAtkLevel);
-                ContractRow("疾行  敌速 +15%/Lv", ContractSpeedLevel);
-                ContractRow("虚弱  我伤 -15%/Lv", ContractWeakLevel);
-                ContractRow("腐蚀  每秒 -0.4% 最大生命/Lv", ContractCorrodeLevel);
-                ContractRow("重甲  敌防御 +30%/Lv", ContractArmorLevel);
-                ContractRow("再生  敌回血 0.5%最大生命/Lv", ContractRegenLevel);
-                ContractRow("脆弱  我承伤 +10%/Lv", ContractFragileLevel);
+                ContractRow("源石环境：活性　敌HP +40%/Lv", ContractHpLevel);
+                ContractRow("源石环境：侵蚀　敌伤 +30%/Lv", ContractAtkLevel);
+                ContractRow("源石环境：刺激　敌速 +15%/Lv", ContractSpeedLevel);
+                ContractRow("战术限制：火力管制　我伤 -15%/Lv", ContractWeakLevel);
+                ContractRow("源石环境：腐化　每秒 -0.4% 生命/Lv", ContractCorrodeLevel);
+                ContractRow("协同：重装甲　敌防 +30%/Lv", ContractArmorLevel);
+                ContractRow("源石环境：再生　敌回血 0.5%/Lv", ContractRegenLevel);
+                ContractRow("战术限制：无防护　我承伤 +10%/Lv", ContractFragileLevel);
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("断粮  无法使用补给品", dimStyle, GUILayout.Width(230));
+                GUILayout.Label("环境：补给中断　无法使用补给品", dimStyle, GUILayout.Width(230));
                 GUILayout.FlexibleSpace();
                 ContractNoSupplyUse.Value = GUILayout.Toggle(ContractNoSupplyUse.Value, " 开启", tabStyle, GUILayout.Width(80));
                 GUILayout.EndHorizontal();
