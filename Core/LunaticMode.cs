@@ -17,6 +17,16 @@ namespace LostCastleDebug
         private static int savedEnemyProb;
         private static float nextSupplyCheck;
 
+        private static HeroBase burdenHero;
+        private static bool burdenApplied;
+        private static float burdenFactor = 1f;
+        private static float timeRemaining;
+        private static int timeLimitCachedLevel = -1;
+        private static readonly System.Collections.Generic.HashSet<int> eliteApplied =
+            new System.Collections.Generic.HashSet<int>();
+        private static readonly System.Collections.Generic.HashSet<int> exploded =
+            new System.Collections.Generic.HashSet<int>();
+
         internal static bool Enabled
         {
             get { return DebugPlugin.LunaticEnabled != null && DebugPlugin.LunaticEnabled.Value; }
@@ -75,6 +85,34 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractFragileLevel); }
         }
+        internal static int FrenzyLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractFrenzyLevel); }
+        }
+        internal static int TimeLimitLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractTimeLimitLevel, 3); }
+        }
+        internal static int EliteLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractEliteLevel); }
+        }
+        internal static int BurdenLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBurdenLevel); }
+        }
+        internal static int ReflectLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractReflectLevel); }
+        }
+        internal static int SuicideLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSuicideLevel); }
+        }
+        internal static int BarrenLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBarrenLevel); }
+        }
         internal static bool NoSupplyUse
         {
             get { return Enabled && DebugPlugin.ContractNoSupplyUse != null && DebugPlugin.ContractNoSupplyUse.Value; }
@@ -84,16 +122,32 @@ namespace LostCastleDebug
             get
             {
                 int n = HpLevel + AtkLevel + SpeedLevel + WeakLevel + CorrodeLevel
-                    + ArmorLevel + RegenLevel + FragileLevel;
+                    + ArmorLevel + RegenLevel + FragileLevel
+                    + FrenzyLevel + TimeLimitLevel + EliteLevel + BurdenLevel
+                    + ReflectLevel + SuicideLevel + BarrenLevel;
                 if (NoSupplyUse) n += 2;
                 return n;
             }
         }
-        internal const int MaxRisk = 42;
+        internal const int MaxRisk = 75;
 
-        private static int ClampLevel(BepInEx.Configuration.ConfigEntry<int> entry)
+        /// <summary>按总风险折算的合约评级（仅展示）。</summary>
+        internal static string RiskRating
         {
-            return entry != null ? Mathf.Clamp(entry.Value, 0, 5) : 0;
+            get
+            {
+                float r = (float)RiskPoints / MaxRisk;
+                if (r >= 0.8f) return "S";
+                if (r >= 0.6f) return "A";
+                if (r >= 0.4f) return "B";
+                if (r >= 0.2f) return "C";
+                return "D";
+            }
+        }
+
+        private static int ClampLevel(BepInEx.Configuration.ConfigEntry<int> entry, int max = 5)
+        {
+            return entry != null ? Mathf.Clamp(entry.Value, 0, max) : 0;
         }
 
         /// <summary>合约叠加后的最终倍率。</summary>
@@ -121,6 +175,16 @@ namespace LostCastleDebug
         {
             get { return 1f + 0.1f * FragileLevel; }
         }
+        /// <summary>狂乱：敌人残血时的额外伤害倍率。</summary>
+        internal static float FinalFrenzyMult
+        {
+            get { return 1f + 0.5f * FrenzyLevel; }
+        }
+        /// <summary>负重：我方移速/攻速倍率。</summary>
+        internal static float FinalBurdenFactor
+        {
+            get { return Mathf.Max(0.35f, 1f - 0.08f * BurdenLevel); }
+        }
 
         /// <summary>每帧调用：维持补给掉落覆盖状态，配置关闭时还原。</summary>
         internal static void Tick()
@@ -140,6 +204,8 @@ namespace LostCastleDebug
             }
             ApplyCorrosion();
             ApplyMonsterRegen();
+            ApplyBurden();
+            TickTimeLimit();
         }
 
         /// <summary>立即执行一次（NPC 开关触发时用）。</summary>
@@ -230,7 +296,230 @@ namespace LostCastleDebug
         internal static void Reset()
         {
             RestoreSupply();
+            RevertBurden();
+            exploded.Clear();
+            eliteApplied.Clear();
+            timeRemaining = 0f;
+            timeLimitCachedLevel = -1;
             nextSupplyCheck = 0f;
+        }
+
+        /// <summary>换关时重置限时与一次性状态。</summary>
+        internal static void OnSceneChanged()
+        {
+            exploded.Clear();
+            eliteApplied.Clear();
+            timeRemaining = 0f;
+            timeLimitCachedLevel = -1;
+        }
+
+        internal static float TimeRemaining
+        {
+            get { return Mathf.Max(0f, timeRemaining); }
+        }
+
+        private static float TimeLimitSeconds
+        {
+            get
+            {
+                switch (TimeLimitLevel)
+                {
+                    case 1: return 300f;
+                    case 2: return 240f;
+                    case 3: return 180f;
+                    default: return 0f;
+                }
+            }
+        }
+
+        private static Hero GetHero()
+        {
+            DDSystem dd = DDSystem.Instance;
+            if (dd == null || dd.heros == null || dd.heros.Count == 0)
+            {
+                return null;
+            }
+            return dd.heros[0];
+        }
+
+        /// <summary>时限合约：倒计时结束后每秒扣 1% 最大生命，最低保留 1 点。</summary>
+        private static void TickTimeLimit()
+        {
+            int lv = TimeLimitLevel;
+            if (!Enabled || lv <= 0)
+            {
+                timeRemaining = 0f;
+                timeLimitCachedLevel = -1;
+                return;
+            }
+            Hero h = GetHero();
+            if (h == null || !h.IsAlive)
+            {
+                return;
+            }
+            if (timeLimitCachedLevel != lv)
+            {
+                timeLimitCachedLevel = lv;
+                timeRemaining = TimeLimitSeconds;
+                SingleLog.Log.LogInfo("[LUNATIC] time limit " + TimeLimitSeconds + "s");
+            }
+            if (timeRemaining > 0f)
+            {
+                timeRemaining = Mathf.Max(0f, timeRemaining - 1f);
+                return;
+            }
+            try
+            {
+                var pi = h.propertiesInspector;
+                if (pi == null)
+                {
+                    return;
+                }
+                int hp = pi.CurrentHp;
+                if (hp <= 1)
+                {
+                    return;
+                }
+                int dmg = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * 0.01f));
+                if (hp - dmg < 1)
+                {
+                    dmg = hp - 1;
+                }
+                pi.CurrentHp = hp - dmg;
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] time limit tick failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>负重合约：按等级削减我方移速与动作/攻速。</summary>
+        private static void ApplyBurden()
+        {
+            int lv = BurdenLevel;
+            Hero h = Enabled && lv > 0 ? GetHero() : null;
+            bool want = h != null && h.IsAlive;
+            float factor = FinalBurdenFactor;
+            if (burdenApplied && (!want || burdenHero != h || !Mathf.Approximately(burdenFactor, factor)))
+            {
+                RevertBurden();
+            }
+            if (!want || burdenApplied)
+            {
+                return;
+            }
+            try
+            {
+                burdenHero = h;
+                burdenApplied = true;
+                burdenFactor = factor;
+                h.moveSpeed_factor *= factor;
+                h.multiplyAnimSpeedFactor(factor);
+                SingleLog.Log.LogInfo("[LUNATIC] burden applied x" + factor.ToString("F2"));
+            }
+            catch (Exception ex)
+            {
+                burdenApplied = false;
+                burdenHero = null;
+                SingleLog.Log.LogWarning("[LUNATIC] burden apply failed: " + ex.Message);
+            }
+        }
+
+        private static void RevertBurden()
+        {
+            if (!burdenApplied)
+            {
+                return;
+            }
+            burdenApplied = false;
+            try
+            {
+                if (burdenHero != null)
+                {
+                    burdenHero.moveSpeed_factor /= Mathf.Max(0.01f, burdenFactor);
+                    burdenHero.multiplyAnimSpeedFactor(1f / Mathf.Max(0.01f, burdenFactor));
+                }
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] burden revert failed: " + ex.Message);
+            }
+            burdenHero = null;
+        }
+
+        /// <summary>贫瘠合约：按概率抑制金币/装备掉落。</summary>
+        internal static bool ShouldSuppressDrop()
+        {
+            int lv = BarrenLevel;
+            if (!Enabled || lv <= 0)
+            {
+                return false;
+            }
+            return UnityEngine.Random.value < 0.12f * lv;
+        }
+
+        /// <summary>自爆合约：敌人死亡时对周围英雄造成伤害。</summary>
+        internal static void OnMonsterDied(Monster m)
+        {
+            if (!Enabled || m == null)
+            {
+                return;
+            }
+            int lv = SuicideLevel;
+            if (lv <= 0)
+            {
+                return;
+            }
+            if (!exploded.Add(m.GetInstanceID()))
+            {
+                return;
+            }
+            try
+            {
+                var pi = m.propertiesInspector;
+                if (pi == null)
+                {
+                    return;
+                }
+                int baseDmg = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * 0.04f * lv));
+                Vector3 pos = m.transform.position;
+                DDSystem dd = DDSystem.Instance;
+                if (dd == null || dd.heros == null)
+                {
+                    return;
+                }
+                for (int i = 0; i < dd.heros.Count; i++)
+                {
+                    Hero h = dd.heros[i];
+                    if (h == null || !h.IsAlive)
+                    {
+                        continue;
+                    }
+                    Vector3 hpos = h.transform.position;
+                    float dx = hpos.x - pos.x;
+                    float dy = hpos.y - pos.y;
+                    if (dx * dx + dy * dy > 9f)
+                    {
+                        continue;
+                    }
+                    var hpi = h.propertiesInspector;
+                    if (hpi == null)
+                    {
+                        continue;
+                    }
+                    int hp = hpi.CurrentHp;
+                    if (hp <= 1)
+                    {
+                        continue;
+                    }
+                    int dmg = Mathf.Min(baseDmg, Mathf.Max(1, Mathf.RoundToInt(hpi.maxHp * 0.5f)));
+                    hpi.CurrentHp = Mathf.Max(1, hp - dmg);
+                }
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] suicide explode failed: " + ex.Message);
+            }
         }
 
         /// <summary>Monster.initPropertiesInspector Postfix：按倍率强化怪物。</summary>
@@ -262,10 +551,48 @@ namespace LostCastleDebug
                 {
                     pi.defence = Mathf.Max(0, Mathf.RoundToInt(pi.defence * armor));
                 }
+
+                int eliteLv = EliteLevel;
+                if (eliteLv > 0 && !m.m_isBoss && UnityEngine.Random.value < 0.08f * eliteLv)
+                {
+                    if (eliteApplied.Add(m.GetInstanceID()))
+                    {
+                        int eliteHp = Mathf.Max(1, pi.maxHp * 2);
+                        pi.maxHp = eliteHp;
+                        pi.CurrentHp = eliteHp;
+                        pi.attack = Mathf.Max(1, Mathf.RoundToInt(pi.attack * 1.5f));
+                        m.transform.localScale *= 1.2f;
+                        TintGold(m);
+                        SingleLog.Log.LogInfo("[LUNATIC] elite " + m.name + " hp=" + eliteHp);
+                    }
+                }
             }
             catch (Exception ex)
             {
                 SingleLog.Log.LogWarning("[LUNATIC] scale monster failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>精英化标记：把怪物所有 Sprite 染成金色。</summary>
+        private static void TintGold(Monster m)
+        {
+            try
+            {
+                SpriteRenderer[] list = m.GetComponentsInChildren<SpriteRenderer>(true);
+                for (int i = 0; i < list.Length; i++)
+                {
+                    SpriteRenderer sr = list[i];
+                    if (sr == null)
+                    {
+                        continue;
+                    }
+                    Color c = sr.color;
+                    sr.color = new Color(Mathf.Min(1f, c.r), c.g * 0.82f, c.b * 0.3f, c.a);
+                }
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] elite tint failed: " + ex.Message);
             }
         }
 
@@ -292,17 +619,61 @@ namespace LostCastleDebug
                         return;
                     }
                     float m = FinalEnemyDamageMult * FinalPlayerTakenMult;
+                    // 狂乱：攻击者残血时额外增伤
+                    if (FrenzyLevel > 0)
+                    {
+                        Monster fm = atk.GetComponentInParent<Monster>();
+                        if (fm != null && fm.IsAlive)
+                        {
+                            var fpi = fm.propertiesInspector;
+                            if (fpi != null && fpi.maxHp > 0
+                                && fpi.CurrentHp <= Mathf.RoundToInt(fpi.maxHp * 0.3f))
+                            {
+                                m *= FinalFrenzyMult;
+                            }
+                        }
+                    }
                     info.origin_damage = Mathf.Max(1, Mathf.RoundToInt(info.origin_damage * m));
                 }
                 else if (heroAtk != null)
                 {
                     float m = FinalPlayerDamageMult;
                     info.origin_damage = Mathf.Max(1, Mathf.RoundToInt(info.origin_damage * m));
+                    ApplyReflect(heroAtk, info.origin_damage);
                 }
             }
             catch (Exception ex)
             {
                 SingleLog.Log.LogWarning("[LUNATIC] scale damage failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>荆棘合约：我方攻击敌人时按伤害比例反噬自身，最低保留 1 点生命。</summary>
+        private static void ApplyReflect(HeroBase h, int damage)
+        {
+            int lv = ReflectLevel;
+            if (!Enabled || lv <= 0 || h == null || damage <= 0)
+            {
+                return;
+            }
+            try
+            {
+                var pi = h.propertiesInspector;
+                if (pi == null)
+                {
+                    return;
+                }
+                int hp = pi.CurrentHp;
+                if (hp <= 1)
+                {
+                    return;
+                }
+                int dmg = Mathf.Max(1, Mathf.RoundToInt(damage * 0.03f * lv));
+                pi.CurrentHp = Mathf.Max(1, hp - dmg);
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] reflect failed: " + ex.Message);
             }
         }
 

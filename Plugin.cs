@@ -42,6 +42,7 @@ namespace LostCastleDebug
         private int tab;
         private string search = "";
         private Vector2 scroll;
+        private Vector2 cheatsScroll;
         private Rect windowRect = new Rect(40f, 30f, 1000f, 720f);
         private bool granting;
         private string grantProgress = "";
@@ -90,6 +91,13 @@ namespace LostCastleDebug
         internal static ConfigEntry<int> ContractArmorLevel;
         internal static ConfigEntry<int> ContractRegenLevel;
         internal static ConfigEntry<int> ContractFragileLevel;
+        internal static ConfigEntry<int> ContractFrenzyLevel;
+        internal static ConfigEntry<int> ContractTimeLimitLevel;
+        internal static ConfigEntry<int> ContractEliteLevel;
+        internal static ConfigEntry<int> ContractBurdenLevel;
+        internal static ConfigEntry<int> ContractReflectLevel;
+        internal static ConfigEntry<int> ContractSuicideLevel;
+        internal static ConfigEntry<int> ContractBarrenLevel;
         internal static ConfigEntry<bool> ContractNoSupplyUse;
         internal static ConfigEntry<bool> MaxStatOverrideEnabled;
         internal static ConfigEntry<bool> BossForceExitEnabled;
@@ -190,6 +198,13 @@ namespace LostCastleDebug
             ContractArmorLevel = Config.Bind("Contracts", "ArmorLevel", 0, "重甲: 敌人防御 +30%/级");
             ContractRegenLevel = Config.Bind("Contracts", "RegenLevel", 0, "再生: 敌人每秒回复 0.5% 最大生命/级");
             ContractFragileLevel = Config.Bind("Contracts", "FragileLevel", 0, "脆弱: 玩家受到伤害 +10%/级");
+            ContractFrenzyLevel = Config.Bind("Contracts", "FrenzyLevel", 0, "狂乱: 敌人残血(30%以下)时伤害 +50%/级");
+            ContractTimeLimitLevel = Config.Bind("Contracts", "TimeLimitLevel", 0, "时限: 每关限时 5/4/3 分钟, 超时每秒 -1% 最大生命 (0~3)");
+            ContractEliteLevel = Config.Bind("Contracts", "EliteLevel", 0, "精英化: 8%/级 概率刷新强化精英 (生命x2/攻击x1.5/体型x1.2)");
+            ContractBurdenLevel = Config.Bind("Contracts", "BurdenLevel", 0, "负重: 我方移速与攻速 -8%/级");
+            ContractReflectLevel = Config.Bind("Contracts", "ReflectLevel", 0, "荆棘: 我方攻击时受到 3%/级 反伤");
+            ContractSuicideLevel = Config.Bind("Contracts", "SuicideLevel", 0, "自爆: 敌人死亡时对 3 格内英雄造成 4%/级 最大生命伤害");
+            ContractBarrenLevel = Config.Bind("Contracts", "BarrenLevel", 0, "资源枯竭: 金币/装备掉落 -12%/级");
             ContractNoSupplyUse = Config.Bind("Contracts", "NoSupplyUse", false, "断粮: 无法使用补给品");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
                 "MaxStatTool 开启 (默认开启)");
@@ -305,6 +320,7 @@ namespace LostCastleDebug
             GodSwordBerserk.Reset();
             EquipOptimizer.ResetLogged();
             BossStageTracePatch.ResetRecovered();
+            LunaticMode.OnSceneChanged();
         }
 
         private void Update()
@@ -1736,7 +1752,11 @@ namespace LostCastleDebug
                 case 0: DrawBrowserContent(); break;
                 case 1: DrawAttrContent(); break;
                 case 2: DrawSkipContent(); break;
-                case 3: DrawCheatsContent(); break;
+                case 3:
+                    cheatsScroll = GUILayout.BeginScrollView(cheatsScroll);
+                    DrawCheatsContent();
+                    GUILayout.EndScrollView();
+                    break;
                 case 4: DrawLogContent(); break;
                 case 5: DrawPerfContent(); break;
             }
@@ -1762,17 +1782,17 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>合约等级行：0~3 级。</summary>
-        private void ContractRow(string text, ConfigEntry<int> entry)
+        /// <summary>合约等级行：默认 0~5 级。</summary>
+        private void ContractRow(string text, ConfigEntry<int> entry, int maxLevel = 5)
         {
             GUILayout.BeginHorizontal();
             GUILayout.Label(text, dimStyle, GUILayout.Width(230));
             GUILayout.FlexibleSpace();
-            entry.Value = ContractStepper(entry.Value);
+            entry.Value = ContractStepper(entry.Value, maxLevel);
             GUILayout.EndHorizontal();
         }
 
-        private int ContractStepper(int level)
+        private int ContractStepper(int level, int maxLevel)
         {
             if (GUILayout.Button("－", tabStyle, GUILayout.Width(30), GUILayout.Height(22)))
             {
@@ -1781,7 +1801,7 @@ namespace LostCastleDebug
             GUILayout.Label("Lv." + level, labelStyle, GUILayout.Width(46));
             if (GUILayout.Button("＋", tabStyle, GUILayout.Width(30), GUILayout.Height(22)))
             {
-                level = Mathf.Min(5, level + 1);
+                level = Mathf.Min(maxLevel, level + 1);
             }
             return level;
         }
@@ -2124,21 +2144,35 @@ namespace LostCastleDebug
 
                 GUILayout.Space(8f);
                 GUILayout.Label("—— 危机合约 RISK ——", headerStyle);
-                ContractRow("源石环境：活性　敌HP +40%/Lv", ContractHpLevel);
-                ContractRow("源石环境：侵蚀　敌伤 +30%/Lv", ContractAtkLevel);
-                ContractRow("源石环境：刺激　敌速 +15%/Lv", ContractSpeedLevel);
-                ContractRow("战术限制：火力管制　我伤 -15%/Lv", ContractWeakLevel);
-                ContractRow("源石环境：腐化　每秒 -0.4% 生命/Lv", ContractCorrodeLevel);
-                ContractRow("协同：重装甲　敌防 +30%/Lv", ContractArmorLevel);
-                ContractRow("源石环境：再生　敌回血 0.5%/Lv", ContractRegenLevel);
-                ContractRow("战术限制：无防护　我承伤 +10%/Lv", ContractFragileLevel);
+                ContractRow("#01 源石环境：活性　敌HP +40%/Lv", ContractHpLevel);
+                ContractRow("#02 源石环境：侵蚀　敌伤 +30%/Lv", ContractAtkLevel);
+                ContractRow("#03 源石环境：刺激　敌速 +15%/Lv", ContractSpeedLevel);
+                ContractRow("#04 战术限制：火力管制　我伤 -15%/Lv", ContractWeakLevel);
+                ContractRow("#05 源石环境：腐化　每秒 -0.4% 生命/Lv", ContractCorrodeLevel);
+                ContractRow("#06 协同：重装甲　敌防 +30%/Lv", ContractArmorLevel);
+                ContractRow("#07 源石环境：再生　敌回血 0.5%/Lv", ContractRegenLevel);
+                ContractRow("#08 战术限制：无防护　我承伤 +10%/Lv", ContractFragileLevel);
+                ContractRow("#09 协同：狂乱　敌残血伤害 +50%/Lv", ContractFrenzyLevel);
+                ContractRow("#10 战术限制：时限　5/4/3 分钟", ContractTimeLimitLevel, 3);
+                ContractRow("#11 协同：精英化　8%/Lv 概率精英", ContractEliteLevel);
+                ContractRow("#12 战术限制：负重　我移速/攻速 -8%/Lv", ContractBurdenLevel);
+                ContractRow("#13 源石环境：荆棘　攻击反噬 3%/Lv", ContractReflectLevel);
+                ContractRow("#14 源石环境：自爆　死亡爆炸 4% 生命/Lv", ContractSuicideLevel);
+                ContractRow("#15 环境：资源枯竭　掉落 -12%/Lv", ContractBarrenLevel);
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("环境：补给中断　无法使用补给品", dimStyle, GUILayout.Width(230));
+                GUILayout.Label("#16 环境：补给中断　无法使用补给品", dimStyle, GUILayout.Width(230));
                 GUILayout.FlexibleSpace();
                 ContractNoSupplyUse.Value = GUILayout.Toggle(ContractNoSupplyUse.Value, " 开启", tabStyle, GUILayout.Width(80));
                 GUILayout.EndHorizontal();
+                if (ContractTimeLimitLevel.Value > 0)
+                {
+                    int sec = Mathf.CeilToInt(LunaticMode.TimeRemaining);
+                    GUILayout.Label("限时剩余：" + (sec / 60) + ":" + (sec % 60).ToString("D2")
+                        + "（归零后每秒 -1% 最大生命）", dimStyle);
+                }
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("总风险等级：" + LunaticMode.RiskPoints + " / " + LunaticMode.MaxRisk, labelStyle);
+                GUILayout.Label("总风险：" + LunaticMode.RiskPoints + " / " + LunaticMode.MaxRisk
+                    + "　评级：" + LunaticMode.RiskRating, labelStyle);
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("重置合约", tabStyle, GUILayout.Width(100), GUILayout.Height(24)))
                 {
@@ -2150,6 +2184,13 @@ namespace LostCastleDebug
                     ContractArmorLevel.Value = 0;
                     ContractRegenLevel.Value = 0;
                     ContractFragileLevel.Value = 0;
+                    ContractFrenzyLevel.Value = 0;
+                    ContractTimeLimitLevel.Value = 0;
+                    ContractEliteLevel.Value = 0;
+                    ContractBurdenLevel.Value = 0;
+                    ContractReflectLevel.Value = 0;
+                    ContractSuicideLevel.Value = 0;
+                    ContractBarrenLevel.Value = 0;
                     ContractNoSupplyUse.Value = false;
                     SingleLog.Log.LogInfo("[LUNATIC] contracts reset");
                 }
