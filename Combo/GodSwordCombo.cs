@@ -155,7 +155,7 @@ namespace LostCastleDebug
             }
             ActionInfo used = skill != null ? skill : fallback;
             bool nativeHandled = stage == 4 && TrySpawnAura(hero, used);
-            if (!nativeHandled)
+            if (!nativeHandled && stage != 4)
             {
                 Strike(hero, used, stage);
             }
@@ -165,7 +165,7 @@ namespace LostCastleDebug
             }
             if (stage == 4 && !nativeHandled)
             {
-                EmitExplosionVisuals(hero, used);
+                EmitExplosions(hero, used);
             }
             if (clip != null)
             {
@@ -707,7 +707,7 @@ namespace LostCastleDebug
             return min;
         }
 
-        private static void EmitExplosionVisuals(HeroBase hero, ActionInfo skill)
+        private static void EmitExplosions(HeroBase hero, ActionInfo skill)
         {
             try
             {
@@ -749,18 +749,21 @@ namespace LostCastleDebug
                     pts.Add(p + new Vector3(Mathf.Cos(ang) * 2f, Mathf.Sin(ang) * 2f * 0.55f, 0f));
                 }
                 int spawned = 0;
+                int totalHits = 0;
                 for (int i = 0; i < pts.Count; i++)
                 {
                     GameObject go = dd.effectsMgr.getEffectByName(eff);
-                    if (go == null)
+                    if (go != null)
                     {
-                        continue;
+                        go.transform.position = pts[i];
+                        // 禁用特效原生伤害，统一走 DealDamage，避免自伤与重复阵营判定
+                        NeutralizeDamage(go);
+                        spawned++;
                     }
-                    go.transform.position = pts[i];
-                    NeutralizeDamage(go);
-                    spawned++;
+                    totalHits += DealDamage(hero, skill, pts[i], 1.8f, "boom=" + i);
                 }
-                SingleLog.Log.LogInfo("[BOOM] eff=" + eff + " spawned=" + spawned + " radius=" + ringRadius);
+                SingleLog.Log.LogInfo("[BOOM] eff=" + eff + " spawned=" + spawned
+                    + " hits=" + totalHits + " radius=" + ringRadius);
             }
             catch (System.Exception ex)
             {

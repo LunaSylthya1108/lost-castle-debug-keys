@@ -25,6 +25,8 @@ namespace LostCastleDebug
             new System.Collections.Generic.HashSet<int>();
         private static readonly System.Collections.Generic.HashSet<int> exploded =
             new System.Collections.Generic.HashSet<int>();
+        private static readonly System.Collections.Generic.HashSet<int> rewardedStages =
+            new System.Collections.Generic.HashSet<int>();
 
         internal static bool Enabled
         {
@@ -72,9 +74,9 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractArmorLevel); }
         }
-        internal static int RegenLevel
+        internal static int PrecisionLevel
         {
-            get { return ClampLevel(DebugPlugin.ContractRegenLevel); }
+            get { return ClampLevel(DebugPlugin.ContractPrecisionLevel); }
         }
         internal static int FragileLevel
         {
@@ -108,23 +110,32 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractBarrenLevel); }
         }
+        internal static int CooldownLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractCooldownLevel); }
+        }
+        internal static int MedicalLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractMedicalLevel); }
+        }
         internal static int RiskPoints
         {
             get
             {
                 return HpLevel + AtkLevel + SpeedLevel + WeakLevel + CorrodeLevel
-                    + ArmorLevel + RegenLevel + FragileLevel
+                    + ArmorLevel + PrecisionLevel + FragileLevel
                     + FrenzyLevel + TimeLimitLevel + EliteLevel + BurdenLevel
-                    + ReflectLevel + SuicideLevel + BarrenLevel;
+                    + ReflectLevel + SuicideLevel + BarrenLevel + CooldownLevel + MedicalLevel;
             }
         }
-        internal const int MaxRisk = 73;
+        internal const int MaxRisk = 83;
 
-        /// <summary>按总风险折算的合约评级（仅展示）。</summary>
+        /// <summary>按总风险折算合约评级；SSS 始终只在达到当前风险上限时出现。</summary>
         internal static string RiskRating
         {
             get
             {
+                if (RiskPoints >= MaxRisk) return "SSS";
                 float r = (float)RiskPoints / MaxRisk;
                 if (r >= 0.8f) return "S";
                 if (r >= 0.6f) return "A";
@@ -174,6 +185,16 @@ namespace LostCastleDebug
         {
             get { return Mathf.Max(0.35f, 1f - 0.08f * BurdenLevel); }
         }
+        /// <summary>技力迟滞：冷却时长倍率，充能增量按此值除算。</summary>
+        internal static float FinalWeaponCooldownMult
+        {
+            get { return 1f + 0.15f * CooldownLevel; }
+        }
+        /// <summary>医疗管制：正向生命恢复倍率。</summary>
+        internal static float FinalHealingMult
+        {
+            get { return Mathf.Max(0.25f, 1f - 0.15f * MedicalLevel); }
+        }
 
         /// <summary>每秒执行一次合约效果。</summary>
         internal static void Tick()
@@ -184,7 +205,6 @@ namespace LostCastleDebug
             }
             nextTickAt = Time.unscaledTime + 1f;
             ApplyCorrosion();
-            ApplyMonsterRegen();
             ApplyBurden();
             TickTimeLimit();
             ApplyPendingRoomHeal();
@@ -242,38 +262,32 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>再生合约：所有存活敌人每秒回复一定比例最大生命。</summary>
-        private static void ApplyMonsterRegen()
+        /// <summary>原生房间清场确认后发放炼狱保底奖励；同一房间实例只发一次。</summary>
+        internal static void OnRoomClear(GameStage stage)
         {
-            int lv = RegenLevel;
-            if (!Enabled || lv <= 0)
+            if (!Enabled || stage == null)
             {
                 return;
             }
-            try
+            string scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene().name;
+            if (stage.entry_way == null || scene.StartsWith("StartStage", StringComparison.OrdinalIgnoreCase))
             {
-                Monster[] monsters = UnityEngine.Object.FindObjectsOfType<Monster>();
-                float pct = 0.005f * lv;
-                for (int i = 0; i < monsters.Length; i++)
-                {
-                    Monster m = monsters[i];
-                    if (m == null || !m.IsAlive)
-                    {
-                        continue;
-                    }
-                    var pi = m.propertiesInspector;
-                    if (pi == null || pi.CurrentHp >= pi.maxHp)
-                    {
-                        continue;
-                    }
-                    int add = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * pct));
-                    pi.CurrentHp = Mathf.Min(pi.maxHp, pi.CurrentHp + add);
-                }
+                SingleLog.Log.LogInfo("[LUNATIC] initial room rewards skipped stage=" + stage.GetInstanceID());
+                return;
             }
-            catch (Exception ex)
+            int id = stage.GetInstanceID();
+            if (!rewardedStages.Add(id))
             {
-                SingleLog.Log.LogWarning("[LUNATIC] regen failed: " + ex.Message);
+                return;
             }
+            DebugPlugin plugin = DebugPlugin.Instance;
+            if (plugin == null)
+            {
+                rewardedStages.Remove(id);
+                return;
+            }
+            plugin.SpawnLunaticRoomRewards();
+            SingleLog.Log.LogInfo("[LUNATIC] room clear rewards stage=" + id);
         }
 
         /// <summary>开关关闭时调用，撤销持续型效果。</summary>
@@ -282,6 +296,7 @@ namespace LostCastleDebug
             RevertBurden();
             exploded.Clear();
             eliteApplied.Clear();
+            rewardedStages.Clear();
             timeRemaining = 0f;
             timeLimitCachedLevel = -1;
             timePenaltyHp = 0;
@@ -656,7 +671,7 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>Creature.BeAttacked Prefix：按阵营缩放伤害。</summary>
+        /// <summary>Creature.BeAttacked Prefix：按阵营缩放伤害，并结算精确打击。</summary>
         internal static void ScaleDamage(Creature victim, AttackInfo info)
         {
             if (!Enabled || victim == null || info == null || info.attacker == null)
@@ -694,6 +709,13 @@ namespace LostCastleDebug
                         }
                     }
                     info.origin_damage = Mathf.Max(1, Mathf.RoundToInt(info.origin_damage * m));
+                    // 精确打击：沿用原生 1.5 倍暴击结算，原生暴击不重复判定
+                    int precisionLv = PrecisionLevel;
+                    if (!info.isCritial && precisionLv > 0
+                        && UnityEngine.Random.Range(0, 100) < 5 * precisionLv)
+                    {
+                        info.isCritial = true;
+                    }
                 }
                 else if (heroAtk != null)
                 {
