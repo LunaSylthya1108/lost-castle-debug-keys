@@ -9,14 +9,10 @@ namespace LostCastleDebug
     /// 炼狱模式（Lunatic）：比游戏自带噩梦更狠。
     /// - 敌人最大生命 ×N，移动/动作速度 +X%（在 Monster.initPropertiesInspector 时施加）
     /// - 敌人打玩家伤害 ×N，玩家打敌人伤害 ×N（在 Creature.BeAttacked 时结算）
-    /// - 完全关闭补给掉落（瓶罐与敌人都不掉）
     /// </summary>
     internal static class LunaticMode
     {
-        private static bool supplyOverridden;
-        private static int savedBreakProb;
-        private static int savedEnemyProb;
-        private static float nextSupplyCheck;
+        private static float nextTickAt;
 
         private static HeroBase burdenHero;
         private static bool burdenApplied;
@@ -49,10 +45,6 @@ namespace LostCastleDebug
         internal static float PlayerDamageMult
         {
             get { return DebugPlugin.LunaticPlayerDamage != null ? Mathf.Max(0.05f, DebugPlugin.LunaticPlayerDamage.Value) : 0.7f; }
-        }
-        internal static bool NoSupply
-        {
-            get { return DebugPlugin.LunaticNoSupply != null && DebugPlugin.LunaticNoSupply.Value; }
         }
 
         // === 危机合约 ===
@@ -183,22 +175,14 @@ namespace LostCastleDebug
             get { return Mathf.Max(0.35f, 1f - 0.08f * BurdenLevel); }
         }
 
-        /// <summary>每帧调用：维持补给掉落覆盖状态，配置关闭时还原。</summary>
+        /// <summary>每秒执行一次合约效果。</summary>
         internal static void Tick()
         {
-            if (Time.unscaledTime < nextSupplyCheck)
+            if (Time.unscaledTime < nextTickAt)
             {
                 return;
             }
-            nextSupplyCheck = Time.unscaledTime + 1f;
-            if (Enabled && NoSupply)
-            {
-                ApplyNoSupply();
-            }
-            else
-            {
-                RestoreSupply();
-            }
+            nextTickAt = Time.unscaledTime + 1f;
             ApplyCorrosion();
             ApplyMonsterRegen();
             ApplyBurden();
@@ -209,7 +193,7 @@ namespace LostCastleDebug
         /// <summary>立即执行一次（NPC 开关触发时用）。</summary>
         internal static void ForceTick()
         {
-            nextSupplyCheck = 0f;
+            nextTickAt = 0f;
             Tick();
         }
 
@@ -290,10 +274,9 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>开关关闭时调用，保证补给概率还原。</summary>
+        /// <summary>开关关闭时调用，撤销持续型效果。</summary>
         internal static void Reset()
         {
-            RestoreSupply();
             RevertBurden();
             exploded.Clear();
             eliteApplied.Clear();
@@ -301,7 +284,7 @@ namespace LostCastleDebug
             timeLimitCachedLevel = -1;
             timePenaltyHp = 0;
             pendingRoomHeal = 0;
-            nextSupplyCheck = 0f;
+            nextTickAt = 0f;
         }
 
         /// <summary>换关时重置限时与一次性状态；时限扣掉的血量留到下一个房间恢复。</summary>
@@ -747,65 +730,6 @@ namespace LostCastleDebug
             catch (Exception ex)
             {
                 SingleLog.Log.LogWarning("[LUNATIC] reflect failed: " + ex.Message);
-            }
-        }
-
-        private static SuppliesDropSys GetSupplySys()
-        {
-            DDSystem dd = DDSystem.Instance;
-            if (dd == null || dd.itemDropSys == null)
-            {
-                return null;
-            }
-            return dd.itemDropSys.supply_dropSys;
-        }
-
-        private static void ApplyNoSupply()
-        {
-            SuppliesDropSys sys = GetSupplySys();
-            if (sys == null)
-            {
-                return;
-            }
-            if (!supplyOverridden)
-            {
-                savedBreakProb = sys.supply_drop_prob_forBreakEntity;
-                savedEnemyProb = sys.supply_drop_prob_forEnemy;
-                supplyOverridden = true;
-                SingleLog.Log.LogInfo("[LUNATIC] supply drops disabled (was break=" + savedBreakProb
-                    + " enemy=" + savedEnemyProb + ")");
-            }
-            if (sys.supply_drop_prob_forBreakEntity != 0)
-            {
-                sys.supply_drop_prob_forBreakEntity = 0;
-            }
-            if (sys.supply_drop_prob_forEnemy != 0)
-            {
-                sys.supply_drop_prob_forEnemy = 0;
-            }
-        }
-
-        private static void RestoreSupply()
-        {
-            if (!supplyOverridden)
-            {
-                return;
-            }
-            supplyOverridden = false;
-            try
-            {
-                SuppliesDropSys sys = GetSupplySys();
-                if (sys != null)
-                {
-                    sys.supply_drop_prob_forBreakEntity = savedBreakProb;
-                    sys.supply_drop_prob_forEnemy = savedEnemyProb;
-                    SingleLog.Log.LogInfo("[LUNATIC] supply drops restored (break=" + savedBreakProb
-                        + " enemy=" + savedEnemyProb + ")");
-                }
-            }
-            catch (Exception ex)
-            {
-                SingleLog.Log.LogWarning("[LUNATIC] restore supply failed: " + ex.Message);
             }
         }
     }

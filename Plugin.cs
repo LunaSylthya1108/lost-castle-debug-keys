@@ -80,7 +80,6 @@ namespace LostCastleDebug
         internal static ConfigEntry<float> LunaticSpeedAdd;
         internal static ConfigEntry<float> LunaticEnemyDamage;
         internal static ConfigEntry<float> LunaticPlayerDamage;
-        internal static ConfigEntry<bool> LunaticNoSupply;
 
         // 危机合约（词条）
         internal static ConfigEntry<int> ContractHpLevel;
@@ -206,8 +205,6 @@ namespace LostCastleDebug
                 "敌人对玩家伤害倍率 (1.5 = 150%)");
             LunaticPlayerDamage = Config.Bind("Lunatic", "PlayerDamageMult", 0.7f,
                 "玩家造成伤害倍率 (0.7 = 70%)");
-            LunaticNoSupply = Config.Bind("Lunatic", "NoSupplyDrop", true,
-                "完全关闭补给掉落（瓶罐与敌人都不掉）");
 
             // === 危机合约（额外词条, 0~3 级）===
             ContractHpLevel = Config.Bind("Contracts", "HpLevel", 0, "生命膨胀: 敌人生命额外 +40%/级");
@@ -444,7 +441,7 @@ namespace LostCastleDebug
                 GodSwordBerserkDamage != null ? GodSwordBerserkDamage.Value : 1.5f,
                 GodSwordBerserkSpeed != null ? GodSwordBerserkSpeed.Value : 0.3f);
 
-            // 炼狱模式: 维持补给封锁 / 关闭时还原
+            // 炼狱模式: 每秒结算合约效果
             LunaticMode.Tick();
 
             // 无敌: 每 0.2s 拉满血 (节流)
@@ -2357,7 +2354,7 @@ namespace LostCastleDebug
 
             GUILayout.Space(8f);
             GUILayout.Label("—— 炼狱模式 LUNATIC ——", headerStyle);
-            bool lunaticOn = GUILayout.Toggle(LunaticEnabled.Value, "  开启炼狱模式（敌人更强 · 补给全断）", tabStyle);
+            bool lunaticOn = GUILayout.Toggle(LunaticEnabled.Value, "  开启炼狱模式（敌人更强）", tabStyle);
             if (lunaticOn != LunaticEnabled.Value)
             {
                 LunaticEnabled.Value = lunaticOn;
@@ -2385,7 +2382,6 @@ namespace LostCastleDebug
                 GUILayout.Label("玩家伤害 x" + lunaticPlayerDmgDraft.ToString("F2"), labelStyle, GUILayout.Width(130));
                 lunaticPlayerDmgDraft = GUILayout.HorizontalSlider(lunaticPlayerDmgDraft, 0.2f, 2f);
                 GUILayout.EndHorizontal();
-                LunaticNoSupply.Value = GUILayout.Toggle(LunaticNoSupply.Value, "  完全关闭补给掉落", tabStyle);
                 if (GUILayout.Button("应用炼狱参数", tabStyle, GUILayout.Height(26)))
                 {
                     LunaticEnemyHp.Value = Mathf.Round(lunaticHpDraft * 10f) / 10f;
