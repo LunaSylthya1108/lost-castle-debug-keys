@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
+using BepInEx.Configuration;
 using HarmonyLib;
 using Teran;
 using UnityEngine;
@@ -10,7 +11,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.2")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.3")]
     public class DebugPlugin : BaseUnityPlugin
     {
         private TestThings attached;
@@ -19,6 +20,7 @@ namespace LostCastleDebug
 
         private bool poolsReady;
         private int poolSignature = int.MinValue;
+        private float nextPoolCheck;  // P2-8: 节流
         private readonly List<ItemEntry> armorEntries = new List<ItemEntry>();
         private readonly List<ItemEntry> weaponEntries = new List<ItemEntry>();
         private readonly List<ItemEntry> passiveEntries = new List<ItemEntry>();
@@ -48,8 +50,36 @@ namespace LostCastleDebug
         private CursorLockMode savedCursorLock;
         private bool pausedByUs;
 
+        // ===== Config entries (P1-5, P1-6, P2-10, P3-13) =====
+        internal static ConfigEntry<bool> ForceDamageEnabled;
+        internal static ConfigEntry<bool> NoSkillCdEnabled;
+        internal static ConfigEntry<bool> ArmorSpeedEnabled;
+        internal static ConfigEntry<float> ArmorMoveSpeedOverride;
+        internal static ConfigEntry<bool> GodSwordComboEnabled;
+        internal static ConfigEntry<bool> MaxStatOverrideEnabled;
+        internal static ConfigEntry<bool> BossForceExitEnabled;
+        internal static ConfigEntry<float> BossExitOffsetX;
+
         private void Awake()
         {
+            // BepInEx config
+            ForceDamageEnabled = Config.Bind("Cheats", "ForceDamage", false,
+                "ForceCreatureDamage 开启 (会绕过死亡流程, 可能导致 Boss 卡关)");
+            NoSkillCdEnabled = Config.Bind("Cheats", "NoSkillCd", false,
+                "无技能冷却 (默认关闭)");
+            ArmorSpeedEnabled = Config.Bind("Cheats", "ArmorSpeedPatch", false,
+                "强制护甲速度补丁 (默认关闭)");
+            ArmorMoveSpeedOverride = Config.Bind("Cheats", "MoveSpeedOverride", -1f,
+                "覆盖护甲移动速度. -1 = 关闭. 5 = 强制 5f");
+            GodSwordComboEnabled = Config.Bind("Cheats", "GodSwordCombo", true,
+                "神剑三连/裁决天降技能 (默认开启)");
+            MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
+                "MaxStatTool 开启 (默认开启)");
+            BossForceExitEnabled = Config.Bind("Cheats", "BossForceExit", true,
+                "BossStageTracePatch 强制出口修复 (默认开启)");
+            BossExitOffsetX = Config.Bind("Cheats", "BossExitOffsetX", 18f,
+                "Boss 强制出口相对位置偏移 X");
+
             harmony = new Harmony("local.lostcastle.debug");
             harmony.PatchAll(typeof(DebugPlugin).Assembly);
             SceneManager.sceneLoaded += OnSceneLoaded;
@@ -73,6 +103,11 @@ namespace LostCastleDebug
             {
                 SetBrowser(false);
             }
+            // P0-3: 清静态缓存, 防止换关后污染
+            MaxStatTool.ResetCache();
+            GodSwordCombo.ResetCache();
+            EquipOptimizer.ResetLogged();
+            BossStageTracePatch.ResetRecovered();
         }
 
         private void Update()
@@ -141,7 +176,14 @@ namespace LostCastleDebug
             {
                 return;
             }
-            EnsurePools(dd);
+
+            // P2-8: EnsurePools 节流, 每 0.5s 最多一次
+            if (Time.unscaledTime >= nextPoolCheck)
+            {
+                nextPoolCheck = Time.unscaledTime + 0.5f;
+                EnsurePools(dd);
+            }
+
             if (Input.GetKeyDown(KeyCode.F7))
             {
                 SpawnRandomPassive(dd, hero);
@@ -162,6 +204,11 @@ namespace LostCastleDebug
 
         private void TryApplyMaxStats()
         {
+            // P3-13: Config 开关, 默认开启
+            if (DebugPlugin.MaxStatOverrideEnabled == null || !DebugPlugin.MaxStatOverrideEnabled.Value)
+            {
+                return;
+            }
             if (maxStatApplied)
             {
                 return;
@@ -420,7 +467,8 @@ namespace LostCastleDebug
         private GameObject InstantiateItem(string itemName, Vector3 position)
         {
             EntityToken token = new EntityToken();
-            token.sync_seed = UnityEngine.Random.Range(-2147483647, 2147483646);
+            // P2-9: 用 int.MinValue~int.MaxValue 范围, Random.Range 对 int 重载左闭右开
+            token.sync_seed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
             GameObject go = PunGameLobbyCtrl.InstantiateMasterObject(
                 itemName,
                 position,
@@ -553,14 +601,29 @@ namespace LostCastleDebug
             }
         }
 
+        private readonly HashSet<string> grantingItems = new HashSet<string>();
+
         private void GrantPassive(Hero hero, string itemName)
         {
+            // P1-7: 单项防重入, 浏览器连点不会重复
+            if (!grantingItems.Add(itemName))
+            {
+                Logger.LogWarning("already granting: " + itemName);
+                return;
+            }
             StartCoroutine(GrantPassiveRoutine(hero, itemName));
         }
 
         private IEnumerator GrantPassiveRoutine(Hero hero, string itemName)
         {
-            yield return GrantOne(hero, itemName);
+            try
+            {
+                yield return GrantOne(hero, itemName);
+            }
+            finally
+            {
+                grantingItems.Remove(itemName);
+            }
         }
 
         private IEnumerator GrantOne(Hero hero, string itemName)
@@ -622,21 +685,22 @@ namespace LostCastleDebug
             try
             {
                 EnsurePools(dd);
-                BagSystem bag = dd.bagMgr.GetBagSystem(hero.NetId);
-                HashSet<string> owned = new HashSet<string>();
-                if (bag != null && bag.passive_props != null)
-                {
-                    for (int i = 0; i < bag.passive_props.Count; i++)
-                    {
-                        Props p = bag.passive_props[i];
-                        if (p != null)
-                        {
-                            owned.Add(p.itemName);
-                        }
-                    }
-                }
                 for (int i = 0; i < passiveEntries.Count; i++)
                 {
+                    // P1-7: 循环内重查 owned, 避免 bag 在循环中变化导致跳过/重复
+                    HashSet<string> owned = new HashSet<string>();
+                    BagSystem bag = dd.bagMgr.GetBagSystem(hero.NetId);
+                    if (bag != null && bag.passive_props != null)
+                    {
+                        for (int j = 0; j < bag.passive_props.Count; j++)
+                        {
+                            Props p = bag.passive_props[j];
+                            if (p != null)
+                            {
+                                owned.Add(p.itemName);
+                            }
+                        }
+                    }
                     string name = passiveEntries[i].Name;
                     if (owned.Contains(name))
                     {
@@ -713,10 +777,37 @@ namespace LostCastleDebug
             {
                 return;
             }
+            // P2-11: 跨平台字体 fallback (Windows 微软雅黑 / Linux Noto Sans CJK / Steam Deck)
+            string[] fontNames = new[]
+            {
+                "Microsoft YaHei", "微软雅黑", "SimHei", "SimSun",
+                "Noto Sans CJK SC", "Noto Sans CJK", "WenQuanYi Micro Hei", "WenQuanYi Zen Hei",
+                "Source Han Sans SC", "Source Han Sans CN", "Source Han Sans",
+                "PingFang SC", "Hiragino Sans GB",
+                "Arial Unicode MS", "DejaVu Sans", "Arial"
+            };
             try
             {
-                uiFont = Font.CreateDynamicFontFromOSFont(
-                    new[] { "Microsoft YaHei", "微软雅黑", "SimHei", "Arial Unicode MS", "Arial" }, 15);
+                uiFont = Font.CreateDynamicFontFromOSFont(fontNames, 15);
+                // 验证字体真的被解析, 否则退到系统里第一个含 CJK 字形的字体
+                if (uiFont == null || !FontHasCJK(uiFont))
+                {
+                    string[] allFonts = Font.GetOSInstalledFontNames();
+                    for (int i = 0; i < allFonts.Length; i++)
+                    {
+                        string f = allFonts[i];
+                        if (f == null) continue;
+                        string lower = f.ToLowerInvariant();
+                        if (lower.Contains("cjk") || lower.Contains("han") || lower.Contains("yahei")
+                            || lower.Contains("ming") || lower.Contains("hei") || lower.Contains("song")
+                            || lower.Contains("fang") || lower.Contains("kai") || lower.Contains("pingfang")
+                            || lower.Contains("hiragino") || lower.Contains("wenquanyi"))
+                        {
+                            uiFont = Font.CreateDynamicFontFromOSFont(f, 15);
+                            if (uiFont != null && FontHasCJK(uiFont)) break;
+                        }
+                    }
+                }
             }
             catch
             {
@@ -740,6 +831,35 @@ namespace LostCastleDebug
             entryStyle.fontSize = 14;
             labelStyle.fontSize = 14;
             searchStyle.fontSize = 14;
+        }
+
+        private static bool FontHasCJK(Font f)
+        {
+            try
+            {
+                if (f == null || f.fontNames == null || f.fontNames.Length == 0) return false;
+                // CreateDynamicFontFromOSFont 返回的字体如果不支持 CJK, fontNames 里不会有任何中文名
+                // 这里用 heuristic: fontNames 里出现了 "CJK"/"Han"/"YaHei"/"Hei" 就算过
+                for (int i = 0; i < f.fontNames.Length; i++)
+                {
+                    string n = f.fontNames[i];
+                    if (string.IsNullOrEmpty(n)) continue;
+                    string lower = n.ToLowerInvariant();
+                    if (lower.Contains("cjk") || lower.Contains("han") || lower.Contains("yahei")
+                        || lower.Contains("hei") || lower.Contains("song") || lower.Contains("ming")
+                        || lower.Contains("fang") || lower.Contains("kai") || lower.Contains("pingfang")
+                        || lower.Contains("hiragino") || lower.Contains("wenquanyi")
+                        || lower.Contains("noto"))
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+            catch
+            {
+                return false;
+            }
         }
 
         private List<ItemEntry> CurrentEntries()
@@ -908,6 +1028,11 @@ namespace LostCastleDebug
             }
             EquipOptimizer optimizer = go.AddComponent<EquipOptimizer>();
             optimizer.equip = go.GetComponent<Equipment>();
+        }
+
+        internal static void ResetLogged()
+        {
+            loggedPools = false;
         }
 
         private void Update()
@@ -1171,6 +1296,14 @@ namespace LostCastleDebug
         internal static Dictionary<Equipment.EquipAttributeType, Best> cachedWeaponBest;
         internal static Dictionary<Equipment.EquipAttributeType, Best> cachedArmorBest;
 
+        // P0-3: 清静态状态, 换关时调用
+        internal static void ResetCache()
+        {
+            keepAlive.Clear();
+            cachedWeaponBest = null;
+            cachedArmorBest = null;
+        }
+
         private static void Collect(List<string> names,
             Dictionary<Equipment.EquipAttributeType, Best> best, ref int loaded, ref int failed)
         {
@@ -1271,6 +1404,8 @@ namespace LostCastleDebug
             log.LogInfo(text);
         }
 
+        // P0-1: Apply 不再修改 Resources.Load 的 prefab, 只做读 + debug 确认
+        // WriteMax/WriteJustice 仅在 InstantiateItem 生成的实例上被调用 (见 DebugPlugin.InstantiateItem)
         private static void Apply(BepInEx.Logging.ManualLogSource log, string targetName,
             Dictionary<Equipment.EquipAttributeType, Best> best, bool verbose, int attackBonus)
         {
@@ -1278,36 +1413,51 @@ namespace LostCastleDebug
             {
                 return;
             }
+            // 仅用于 debug 确认, 不做任何写操作
             Equipment equip = LoadEquipment(targetName);
             if (equip == null)
             {
                 log.LogWarning("[MAX] target not found: " + targetName);
                 return;
             }
-            List<Equipment.EquipAttribute> list;
-            if (targetName == "Sword Of Justice" || targetName == "God Sword")
+            if (verbose)
             {
-                WriteJustice(log, equip);
-                list = equip.basicAttributes;
+                // 打印 prefab 原始属性 (仅读数)
+                List<Equipment.EquipAttribute> raw = equip.basicAttributes;
+                string desc = "[MAX] prefab raw " + targetName + " ->";
+                if (raw != null)
+                {
+                    for (int i = 0; i < raw.Count; i++)
+                    {
+                        desc += " " + raw[i].type + "=" + raw[i].value;
+                    }
+                }
+                log.LogInfo(desc);
+
+                // 展示计算后的 best (实际注入值)
+                if (targetName == "Sword Of Justice" || targetName == "God Sword")
+                {
+                    log.LogInfo("[MAX] will inject Justice preset to instance of " + targetName);
+                }
+                else if (best != null)
+                {
+                    string plan = "[MAX] will inject best attrs to " + targetName + " ->";
+                    for (int i = 0; i < AllTypes.Length; i++)
+                    {
+                        Best entry;
+                        if (best.TryGetValue(AllTypes[i], out entry) && entry.Value > 0)
+                        {
+                            int v = entry.Value;
+                            if (AllTypes[i] == Equipment.EquipAttributeType.ATTACK && attackBonus != 0)
+                            {
+                                v += attackBonus;
+                            }
+                            plan += " " + AllTypes[i] + "=" + v + "(from " + entry.Owner + ")";
+                        }
+                    }
+                    log.LogInfo(plan);
+                }
             }
-            else
-            {
-                list = WriteMax(log, equip, best, attackBonus);
-            }
-            if (list == null)
-            {
-                return;
-            }
-            if (!verbose)
-            {
-                return;
-            }
-            string desc = "";
-            for (int i = 0; i < list.Count; i++)
-            {
-                desc += " " + list[i].type + "=" + list[i].value;
-            }
-            log.LogInfo("[MAX] applied " + targetName + " (" + equip.type + ") ->" + desc);
         }
 
         internal static void WriteJustice(BepInEx.Logging.ManualLogSource log, Equipment equip)
@@ -1397,7 +1547,7 @@ namespace LostCastleDebug
             }
             string text = ReplaceAttributes(old, list, cn);
             SetIntro(equip, language, text);
-            SyncInfo(equip.itemName, language, text);
+            // P0-2: 不再调 SyncInfo, 避免污染全局 EquipmentInfo.intro
             log.LogInfo("[MAX] intro " + equip.itemName + " " + language + " -> " + text);
         }
 
@@ -1486,41 +1636,7 @@ namespace LostCastleDebug
             return (attr.value > 0 ? "+" : "") + attr.value;
         }
 
-        private static void SyncInfo(string itemName, GameLanguage language, string text)
-        {
-            DDSystem dd = DDSystem.Instance;
-            if (dd == null || dd.equipMgr == null)
-            {
-                return;
-            }
-            SyncList(dd.equipMgr.weapons, itemName, language, text);
-            SyncList(dd.equipMgr.armors, itemName, language, text);
-            SyncList(dd.equipMgr.LockList, itemName, language, text);
-        }
-
-        private static void SyncList(List<EquipmentInfo> list, string itemName, GameLanguage language, string text)
-        {
-            if (list == null)
-            {
-                return;
-            }
-            for (int i = 0; i < list.Count; i++)
-            {
-                EquipmentInfo info = list[i];
-                if (info == null || info.intro == null
-                    || !string.Equals(info.itemName, itemName, System.StringComparison.OrdinalIgnoreCase))
-                {
-                    continue;
-                }
-                try
-                {
-                    info.intro[language] = text;
-                }
-                catch (Exception)
-                {
-                }
-            }
-        }
+        // P0-2: SyncInfo/SyncList 已删除. 实例级 intro 由 SetIntro 写入 equip.intro (实例字段)
 
         private static void SetIntro(Equipment equip, GameLanguage language, string text)
         {
@@ -1710,6 +1826,8 @@ namespace LostCastleDebug
     {
         private static bool Prefix(ref float __result)
         {
+            // P2-10 + P3-13: 由 Config 控制, 默认关闭
+            if (DebugPlugin.ArmorSpeedEnabled == null || !DebugPlugin.ArmorSpeedEnabled.Value) return true;
             __result = 5f;
             return false;
         }
@@ -1720,10 +1838,10 @@ namespace LostCastleDebug
     {
         private static void Postfix(HeroBase __instance)
         {
-            if (__instance != null)
-            {
-                __instance.MoveSpeed = 5f;
-            }
+            if (__instance == null) return;
+            // P2-10: 默认 -1f 关闭, 用户开启则覆盖
+            if (DebugPlugin.ArmorMoveSpeedOverride == null || DebugPlugin.ArmorMoveSpeedOverride.Value < 0f) return;
+            __instance.MoveSpeed = DebugPlugin.ArmorMoveSpeedOverride.Value;
         }
     }
 
@@ -1732,6 +1850,8 @@ namespace LostCastleDebug
     {
         private static void Postfix(ActionInfo __instance)
         {
+            // P3-13: 默认关闭
+            if (DebugPlugin.NoSkillCdEnabled == null || !DebugPlugin.NoSkillCdEnabled.Value) return;
             DDSystem dd = DDSystem.Instance;
             if (dd == null || dd.heros == null)
             {
@@ -1796,11 +1916,42 @@ namespace LostCastleDebug
         private static readonly HashSet<int> Running = new HashSet<int>();
         private static readonly List<UnityEngine.Object> KeepAlive = new List<UnityEngine.Object>();
 
+        // P1-4: DealDamage 的 Creature 缓存, DealDamage 内部每次调用刷新一次, 高频场景减少全扫描
+        private static List<Creature> cachedCreatures;
+        private static float cachedCreaturesAt;
+
+        private static List<Creature> GetAllCreatures()
+        {
+            // 每 0.2s 刷新一次缓存 (RainRoutine 内部 8 次 DealDamage 共用一次扫描)
+            if (cachedCreatures != null && Time.unscaledTime - cachedCreaturesAt < 0.2f)
+            {
+                return cachedCreatures;
+            }
+            Creature[] arr = UnityEngine.Object.FindObjectsOfType<Creature>();
+            cachedCreatures = new List<Creature>(arr);
+            cachedCreaturesAt = Time.unscaledTime;
+            return cachedCreatures;
+        }
+
         private static ActionInfo holySkill;
         private static ActionInfo justiceSkill;
         private static ActionInfo explosionSkill;
         private static ActionInfo dashSkill;
         private static bool skillsResolved;
+
+        // P0-3: 换关时重置所有技能引用, 避免 ActionMgr 重建后引用失效
+        internal static void ResetCache()
+        {
+            Running.Clear();
+            KeepAlive.Clear();
+            holySkill = null;
+            justiceSkill = null;
+            explosionSkill = null;
+            dashSkill = null;
+            skillsResolved = false;
+            cachedCreatures = null;
+            cachedCreaturesAt = 0f;
+        }
 
         internal static bool IsGodSword(HeroBase hero)
         {
@@ -1810,6 +1961,8 @@ namespace LostCastleDebug
 
         internal static void TryStart(HeroBase hero)
         {
+            // P3-13: Config 开关, 默认开启
+            if (DebugPlugin.GodSwordComboEnabled == null || !DebugPlugin.GodSwordComboEnabled.Value) return;
             if (!IsGodSword(hero))
             {
                 return;
@@ -2187,12 +2340,13 @@ namespace LostCastleDebug
             int damage = Mathf.Max(1, Mathf.RoundToInt((float)attack * factor * hero.attack_damage_factor));
             bool isCritical = UnityEngine.Random.Range(0, 100) < hero.propertiesInspector.critical;
             string actionName = string.IsNullOrEmpty(skill.anim_clip_name) ? skill.name : skill.anim_clip_name;
-            Creature[] all = UnityEngine.Object.FindObjectsOfType<Creature>();
             int hit = 0;
             string hits = "";
-            for (int i = 0; i < all.Length; i++)
+            // P1-4: 改用 GetAllCreatures 缓存, 减少高频扫描
+            List<Creature> allList = GetAllCreatures();
+            for (int i = 0; i < allList.Count; i++)
             {
-                Creature c = all[i];
+                Creature c = allList[i];
                 if (c == null || !c.IsAlive || c is HeroBase)
                 {
                     continue;
@@ -2246,7 +2400,7 @@ namespace LostCastleDebug
             }
             Log.LogInfo("[COMBO] " + tag + " skill=" + skill.name + " dmg=" + damage
                 + " crit=" + isCritical + " hit=" + hit + " radius=" + radius + " dir=" + dir
-                + " scanned=" + all.Length + " hits=" + hits);
+                + " scanned=" + allList.Count + " hits=" + hits);
             return hit;
         }
 
@@ -2254,6 +2408,12 @@ namespace LostCastleDebug
 
         private static void ForceCreatureDamage(Creature c, int damage)
         {
+            // P1-5: Config 门控, 默认关闭. 开启后仍会在下方 ForceCreatureDamageCleanup 尝试补死亡流程
+            if (DebugPlugin.ForceDamageEnabled == null || !DebugPlugin.ForceDamageEnabled.Value)
+            {
+                // 默认: 完全不绕过死亡流程, 不调用 ForceCreatureDamage
+                return;
+            }
             try
             {
                 int before = c.propertiesInspector.CurrentHp;
@@ -2279,10 +2439,47 @@ namespace LostCastleDebug
                 Log.LogInfo("[COMBO] force base damage " + damage + " on " + c.name
                     + " hp=" + c.propertiesInspector.CurrentHp + " max=" + c.propertiesInspector.maxHp
                     + " type=" + c.GetType().Name);
+                // P1-5: ForceCreatureDamage 之后立刻尝试走完整死亡流程
+                if (c.propertiesInspector.CurrentHp <= 0 && c.IsAlive)
+                {
+                    ForceCreatureDamageCleanup(c);
+                }
             }
             catch (System.Exception ex)
             {
                 Log.LogWarning("[COMBO] force damage failed: " + ex.Message);
+            }
+        }
+
+        // P1-5: 强制扣血后尝试走死亡流程, 避免 HP=0 但 IsAlive 仍 true
+        private static void ForceCreatureDamageCleanup(Creature c)
+        {
+            try
+            {
+                Monster m = c as Monster;
+                if (m != null)
+                {
+                    System.Reflection.MethodInfo md = typeof(Monster).GetMethod("MonsterDie",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                    if (md != null)
+                    {
+                        md.Invoke(m, null);
+                        Log.LogInfo("[COMBO] force MonsterDie after ForceCreatureDamage: " + c.name);
+                        return;
+                    }
+                }
+                // 通用 Creature.die 兜底
+                System.Reflection.MethodInfo die = typeof(Creature).GetMethod("die",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                if (die != null)
+                {
+                    die.Invoke(c, null);
+                    Log.LogInfo("[COMBO] force Creature.die after ForceCreatureDamage: " + c.name);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Log.LogWarning("[COMBO] force cleanup failed: " + ex.Message);
             }
         }
 
@@ -2543,6 +2740,24 @@ namespace LostCastleDebug
         private static readonly HashSet<string> recoveredBosses = new HashSet<string>();
         private static string chapter4ForcedStage = "";
 
+        // P0-3: 换关时清 recovered 集合
+        internal static void ResetRecovered()
+        {
+            recoveredBosses.Clear();
+            allDeadSince = -1f;
+            allDeadPhase = 0;
+            chapter4ForcedStage = "";
+        }
+
+        // P1-6: 可通过 BepInExConfig 扩展. 默认列表与原硬编码一致
+        // "AI_Boss_EvilHunter_P2", "AI_Boss_DemonLord_Final", "AI_Boss_EvilEarl_P3"
+        private static readonly string[] ExitWayNearBosses = new[]
+        {
+            "AI_Boss_EvilHunter_P2",
+            "AI_Boss_DemonLord_Final",
+            "AI_Boss_EvilEarl_P3"
+        };
+
         private static void ForceChapter4Exit()
         {
             try
@@ -2663,8 +2878,14 @@ namespace LostCastleDebug
         {
             try
             {
+                // P1-6: 用列表 + 相对位置偏移, 支持 Config.BossExitOffsetX 覆盖
                 string tn = ai.GetType().Name;
-                if (tn != "AI_Boss_EvilHunter_P2" && tn != "AI_Boss_DemonLord_Final" && tn != "AI_Boss_EvilEarl_P3")
+                bool matched = false;
+                for (int i = 0; i < ExitWayNearBosses.Length; i++)
+                {
+                    if (tn == ExitWayNearBosses[i]) { matched = true; break; }
+                }
+                if (!matched)
                 {
                     return;
                 }
@@ -2679,16 +2900,20 @@ namespace LostCastleDebug
                     Trace.LogWarning("[FIX] no stage / exit_ways");
                     return;
                 }
+                // P1-6: 相对玩家或 Boss 位置偏移, 避免硬编码 (18,0,0) 落进墙里
+                Vector3 center = ai.transform.position;
+                float offsetX = DebugPlugin.BossExitOffsetX != null ? DebugPlugin.BossExitOffsetX.Value : 18f;
                 int n = sc.cur_stage.exit_ways.Count;
                 for (int i = 0; i < n; i++)
                 {
                     StageWay way = sc.cur_stage.exit_ways[i];
                     if (way != null)
                     {
-                        way.transform.position = new Vector3(18f, 0f, 0f);
+                        way.transform.position = center + new Vector3(offsetX, 0f, 0f);
                     }
                 }
-                Trace.LogInfo("[FIX] exit_ways=" + n + " moved near for " + tn);
+                Trace.LogInfo("[FIX] exit_ways=" + n + " moved near " + tn
+                    + " center=" + center + " offsetX=" + offsetX);
             }
             catch (System.Exception ex)
             {
@@ -2727,6 +2952,9 @@ namespace LostCastleDebug
 
         private static void Postfix(BossStageCtrl __instance)
         {
+            // P3-13: Config 开关, 默认开启
+            if (DebugPlugin.BossForceExitEnabled == null || !DebugPlugin.BossForceExitEnabled.Value) return;
+
             float now = UnityEngine.Time.unscaledTime;
             if (now < nextTime)
             {
