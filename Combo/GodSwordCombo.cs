@@ -726,44 +726,90 @@ namespace LostCastleDebug
                     eff = "demon_power_explode";
                 }
                 DDSystem dd = DDSystem.Instance;
-                if (dd == null || dd.effectsMgr == null)
+                bool canSpawnEffects = dd != null && dd.effectsMgr != null;
+                if (!canSpawnEffects)
                 {
-                    SingleLog.Log.LogWarning("[BOOM] effectsMgr missing");
-                    return;
+                    SingleLog.Log.LogWarning("[BOOM] effectsMgr missing; continuing with damage only");
                 }
                 int dir = hero.getDir() >= 0 ? 1 : -1;
                 Vector3 p = hero.transform.position;
+                List<Creature> targets = new List<Creature>();
+                List<Creature> all = GetAllCreatures();
+                for (int i = 0; i < all.Count; i++)
+                {
+                    Creature c = all[i];
+                    if (c == null || !c.IsAlive || c is HeroBase)
+                    {
+                        continue;
+                    }
+                    Vector3 tp = c.transform.position;
+                    if (Mathf.Abs(tp.y - p.y) <= 4f && Mathf.Abs(tp.x - p.x) <= 12f)
+                    {
+                        targets.Add(c);
+                    }
+                }
                 List<Vector3> pts = new List<Vector3>();
-                pts.Add(p);
-                const int outer = 16;
-                const float ringRadius = 4f;
-                for (int i = 0; i < outer; i++)
+                if (targets.Count > 0)
                 {
-                    float ang = (float)i / outer * Mathf.PI * 2f;
-                    pts.Add(p + new Vector3(Mathf.Cos(ang) * ringRadius, Mathf.Sin(ang) * ringRadius * 0.55f, 0f));
+                    // 以实际目标为中心分配全部 25 发，避免大型 Boss 的 pivot 落在固定圆环之外
+                    for (int i = 0; i < 25; i++)
+                    {
+                        Vector3 tp = targets[i % targets.Count].transform.position;
+                        float ang = (float)i / 25f * Mathf.PI * 2f;
+                        float spread = i < targets.Count ? 0f : 0.75f;
+                        pts.Add(tp + new Vector3(Mathf.Cos(ang) * spread, Mathf.Sin(ang) * spread * 0.55f, 0f));
+                    }
                 }
-                const int inner = 8;
-                for (int i = 0; i < inner; i++)
+                else
                 {
-                    float ang = ((float)i / inner + 0.0625f) * Mathf.PI * 2f;
-                    pts.Add(p + new Vector3(Mathf.Cos(ang) * 2f, Mathf.Sin(ang) * 2f * 0.55f, 0f));
+                    pts.Add(p);
+                    const int outer = 16;
+                    const float ringRadius = 4f;
+                    for (int i = 0; i < outer; i++)
+                    {
+                        float ang = (float)i / outer * Mathf.PI * 2f;
+                        pts.Add(p + new Vector3(Mathf.Cos(ang) * ringRadius, Mathf.Sin(ang) * ringRadius * 0.55f, 0f));
+                    }
+                    const int inner = 8;
+                    for (int i = 0; i < inner; i++)
+                    {
+                        float ang = ((float)i / inner + 0.0625f) * Mathf.PI * 2f;
+                        pts.Add(p + new Vector3(Mathf.Cos(ang) * 2f, Mathf.Sin(ang) * 2f * 0.55f, 0f));
+                    }
                 }
-                int spawned = 0;
                 int totalHits = 0;
+                int spawned = 0;
+                int effectFailures = 0;
                 for (int i = 0; i < pts.Count; i++)
                 {
-                    GameObject go = dd.effectsMgr.getEffectByName(eff);
-                    if (go != null)
+                    if (canSpawnEffects)
                     {
-                        go.transform.position = pts[i];
-                        // 禁用特效原生伤害，统一走 DealDamage，避免自伤与重复阵营判定
-                        NeutralizeDamage(go);
-                        spawned++;
+                        try
+                        {
+                            GameObject go = dd.effectsMgr.getEffectByName(eff);
+                            if (go != null)
+                            {
+                                go.transform.position = pts[i];
+                                // 禁用特效原生伤害，统一走 DealDamage，避免自伤与重复阵营判定
+                                NeutralizeDamage(go);
+                                spawned++;
+                            }
+                        }
+                        catch (System.Exception ex)
+                        {
+                            effectFailures++;
+                            if (effectFailures == 1)
+                            {
+                                SingleLog.Log.LogWarning("[BOOM] effect pool failed; synchronized damage continues: " + ex.Message);
+                            }
+                        }
                     }
+                    // 与当前这一发特效在同一帧结算；特效池异常不会跳过后续伤害
                     totalHits += DealDamage(hero, skill, pts[i], 1.8f, "boom=" + i);
                 }
                 SingleLog.Log.LogInfo("[BOOM] eff=" + eff + " spawned=" + spawned
-                    + " hits=" + totalHits + " radius=" + ringRadius);
+                    + " effectFailures=" + effectFailures + " hits=" + totalHits
+                    + " targets=" + targets.Count + " points=" + pts.Count);
             }
             catch (System.Exception ex)
             {
