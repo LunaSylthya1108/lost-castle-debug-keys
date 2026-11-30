@@ -9,6 +9,12 @@
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="src\**\*.cs" />
+    <Compile Include="Plugin.cs" />
+    <Compile Include="Core\*.cs" />
+    <Compile Include="MaxStat\*.cs" />
+    <Compile Include="BossFix\*.cs" />
+    <Compile Include="Combo\*.cs" />
+    <Compile Include="Patches\*.cs" />
   </ItemGroup>
   <ItemGroup>
     <Reference Include="BepInEx">

@@ -1,0 +1,811 @@
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using BepInEx;
+using BepInEx.Logging;
+using BepInEx.Configuration;
+using HarmonyLib;
+using Teran;
+using UnityEngine;
+using UnityEngine.SceneManagement;
+
+namespace LostCastleDebug
+{
+    internal sealed class ComboRunner : MonoBehaviour
+    {
+        private static ComboRunner instance;
+
+        internal static ComboRunner Instance
+        {
+            get
+            {
+                if (instance == null)
+                {
+                    GameObject go = new GameObject("LC-ComboRunner");
+                    UnityEngine.Object.DontDestroyOnLoad(go);
+                    instance = go.AddComponent<ComboRunner>();
+                }
+                return instance;
+            }
+        }
+    }
+
+    internal static class GodSwordCombo
+    {
+        
+
+        private static readonly HashSet<int> Running = new HashSet<int>();
+        private static readonly List<UnityEngine.Object> KeepAlive = new List<UnityEngine.Object>();
+
+        // P1-4: DealDamage 的 Creature 缓存, DealDamage 内部每次调用刷新一次, 高频场景减少全扫描
+        private static List<Creature> cachedCreatures;
+        private static float cachedCreaturesAt;
+
+        private static List<Creature> GetAllCreatures()
+        {
+            // 每 0.2s 刷新一次缓存 (RainRoutine 内部 8 次 DealDamage 共用一次扫描)
+            if (cachedCreatures != null && Time.unscaledTime - cachedCreaturesAt < 0.2f)
+            {
+                return cachedCreatures;
+            }
+            Creature[] arr = UnityEngine.Object.FindObjectsOfType<Creature>();
+            cachedCreatures = new List<Creature>(arr);
+            cachedCreaturesAt = Time.unscaledTime;
+            return cachedCreatures;
+        }
+
+        private static ActionInfo holySkill;
+        private static ActionInfo justiceSkill;
+        private static ActionInfo explosionSkill;
+        private static ActionInfo dashSkill;
+        private static bool skillsResolved;
+
+        // P0-3: 换关时重置所有技能引用, 避免 ActionMgr 重建后引用失效
+        internal static void ResetCache()
+        {
+            Running.Clear();
+            KeepAlive.Clear();
+            holySkill = null;
+            justiceSkill = null;
+            explosionSkill = null;
+            dashSkill = null;
+            skillsResolved = false;
+            cachedCreatures = null;
+            cachedCreaturesAt = 0f;
+        }
+
+        internal static bool IsGodSword(HeroBase hero)
+        {
+            Equipment eq = hero != null ? hero.Weapon : null;
+            return eq != null && eq.itemName == "God Sword";
+        }
+
+        internal static void TryStart(HeroBase hero)
+        {
+            // P3-13: Config 开关, 默认开启
+            if (DebugPlugin.GodSwordComboEnabled == null || !DebugPlugin.GodSwordComboEnabled.Value) return;
+            if (!IsGodSword(hero))
+            {
+                return;
+            }
+            int id = hero.GetInstanceID();
+            if (!Running.Add(id))
+            {
+                return;
+            }
+            SingleLog.Log.LogInfo("[COMBO] start hero=" + hero.name);
+            ComboRunner.Instance.StartCoroutine(Routine(hero, id));
+        }
+
+        private static IEnumerator Routine(HeroBase hero, int id)
+        {
+            Animator animator = hero.anim != null ? hero.anim.animator : hero.GetComponent<Animator>();
+            ActionInfo original = hero.Skill;
+            AnimationClip originalClip = original != null ? original.anim_clip : null;
+            try
+            {
+                if (animator == null)
+                {
+                    yield break;
+                }
+                yield return new WaitForSeconds(StageWait(originalClip, 1f, 0.1f));
+                SingleLog.Log.LogInfo("[COMBO] stage=1 clip=" + (originalClip != null ? originalClip.name : "null")
+                    + " len=" + (originalClip != null ? originalClip.length : 0f)
+                    + " hitAt=" + HitTime(originalClip, 0.7f));
+                ResolveSkills();
+                if (dashSkill != null)
+                {
+                    yield return PlayStage(hero, animator, dashSkill, original, 1);
+                }
+                yield return PlayStage(hero, animator, holySkill, original, 2);
+                yield return PlayStage(hero, animator, justiceSkill, original, 3);
+                yield return PlayStage(hero, animator, explosionSkill, original, 4);
+            }
+            finally
+            {
+                if (animator != null && originalClip != null)
+                {
+                    SetSkillClip(animator, originalClip);
+                }
+                Running.Remove(id);
+                SingleLog.Log.LogInfo("[COMBO] finished");
+            }
+        }
+
+        private static IEnumerator PlayStage(HeroBase hero, Animator animator, ActionInfo skill,
+            ActionInfo fallback, int stage)
+        {
+            AnimationClip clip = skill != null ? skill.anim_clip : null;
+            if (clip != null)
+            {
+                SetSkillClip(animator, clip);
+                animator.Play("skill", 0, 0f);
+                float hitAt = HitTime(clip, 0.7f);
+                SingleLog.Log.LogInfo("[COMBO] stage=" + stage + " clip=" + clip.name + " len=" + clip.length
+                    + " hitAt=" + hitAt);
+                yield return new WaitForSeconds(hitAt);
+            }
+            else
+            {
+                SingleLog.Log.LogWarning("[COMBO] stage " + stage + " clip missing, damage only");
+            }
+            ActionInfo used = skill != null ? skill : fallback;
+            bool nativeHandled = stage == 4 && TrySpawnAura(hero, used);
+            if (!nativeHandled)
+            {
+                Strike(hero, used, stage);
+            }
+            if (stage == 3)
+            {
+                ComboRunner.Instance.StartCoroutine(RainRoutine(hero, used, 8));
+            }
+            if (stage == 4 && !nativeHandled)
+            {
+                EmitExplosionVisuals(hero, used);
+            }
+            if (clip != null)
+            {
+                float rest = clip.length - HitTime(clip, 0.7f) - 0.05f;
+                yield return new WaitForSeconds(Mathf.Max(0.1f, rest));
+            }
+        }
+
+        private static float HitTime(AnimationClip clip, float fallbackFactor)
+        {
+            if (clip == null)
+            {
+                return 0.5f;
+            }
+            AnimationEvent[] events = clip.events;
+            float hit = -1f;
+            if (events != null && events.Length > 0)
+            {
+                for (int i = 0; i < events.Length; i++)
+                {
+                    string fn = events[i].functionName;
+                    if (string.IsNullOrEmpty(fn))
+                    {
+                        continue;
+                    }
+                    if (fn.IndexOf("DoAction", System.StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        hit = Mathf.Max(hit, events[i].time);
+                    }
+                }
+            }
+            if (hit < 0f)
+            {
+                hit = clip.length * fallbackFactor;
+            }
+            return Mathf.Clamp(hit, 0.05f, Mathf.Max(0.1f, clip.length - 0.05f));
+        }
+
+        private static float StageWait(AnimationClip clip, float factor, float cut)
+        {
+            if (clip == null)
+            {
+                return 1f;
+            }
+            return Mathf.Max(0.2f, clip.length * factor - cut);
+        }
+
+        private static void SetSkillClip(Animator animator, AnimationClip clip)
+        {
+            if (animator == null || clip == null)
+            {
+                return;
+            }
+            AnimatorOverrideController controller = animator.runtimeAnimatorController as AnimatorOverrideController;
+            if (controller == null)
+            {
+                SingleLog.Log.LogWarning("[COMBO] animator is not AnimatorOverrideController");
+                return;
+            }
+            List<KeyValuePair<AnimationClip, AnimationClip>> overrides =
+                new List<KeyValuePair<AnimationClip, AnimationClip>>();
+            controller.GetOverrides(overrides);
+            for (int i = 0; i < overrides.Count; i++)
+            {
+                AnimationClip key = overrides[i].Key;
+                if (key != null && key.name == "skill")
+                {
+                    overrides[i] = new KeyValuePair<AnimationClip, AnimationClip>(key, clip);
+                }
+            }
+            controller.ApplyOverrides(overrides);
+        }
+
+        private static bool TrySpawnAura(HeroBase hero, ActionInfo skill)
+        {
+            try
+            {
+                if (hero == null || skill == null || hero.photonView == null)
+                {
+                    return false;
+                }
+                GameObject prefab = skill.fly_prefab_inNet != null ? skill.fly_prefab_inNet : skill.fly_prefab;
+                if (prefab == null)
+                {
+                    SingleLog.Log.LogWarning("[AURA] prefab null for " + skill.name);
+                    return false;
+                }
+                DamageInfo src = null;
+                Transform srcT = hero.transform.Find("noumenon/damageObject");
+                if (srcT != null)
+                {
+                    src = srcT.GetComponent<DamageInfo>();
+                }
+                ExtraObjInNetToken token = new ExtraObjInNetToken();
+                token.sync_view_id = hero.photonView.ViewID;
+                token.sync_seed = UnityEngine.Random.Range(-100000000, 100000000);
+                token.OwnerType = Creature.CreatureType.Player;
+                token.TeamType = hero.MyTeamType;
+                GameObject go = PunGameLobbyCtrl.InstantiateMasterObject(prefab.name,
+                    hero.transform.position, Quaternion.identity, 0, token.data);
+                if (go == null)
+                {
+                    SingleLog.Log.LogWarning("[AURA] spawn failed: " + prefab.name);
+                    return false;
+                }
+                go.name = go.name.Replace("(Clone)", "");
+                NeutralizeAuraSelfDamage(go, hero);
+                SingleLog.Log.LogInfo("[AURA] spawned=" + prefab.name + " team=" + token.TeamType
+                    + " heroTeam=" + hero.MyTeamType
+                    + " srcTeam=" + (src != null ? src.attacker_team_type : Creature.TeamType.Team_1));
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[AURA] failed: " + ex);
+                return false;
+            }
+        }
+
+        private static void NeutralizeAuraSelfDamage(GameObject go, HeroBase hero)
+        {
+            try
+            {
+                Transform own = go.transform.Find("noumenon/damageObject");
+                if (own == null)
+                {
+                    return;
+                }
+                DamageInfo info = own.GetComponent<DamageInfo>();
+                if (info != null)
+                {
+                    info.damage = 0;
+                }
+                own.gameObject.SetActive(false);
+                SingleLog.Log.LogInfo("[AURA] aura self damageObject disabled");
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[AURA] neutralize failed: " + ex.Message);
+            }
+        }
+
+        private static void ResolveSkills()
+        {
+            if (skillsResolved)
+            {
+                return;
+            }
+            skillsResolved = true;
+            holySkill = LoadSkill("holy sword", "Holy Sword");
+            justiceSkill = LoadSkill("sword of justice", "Sword Of Justice");
+            explosionSkill = FindSkillByDisplayName("魔爆");
+            dashSkill = FindSkillByDisplayName("厄运处决");
+            SingleLog.Log.LogInfo("[COMBO] dash=" + Describe(dashSkill) + " holy=" + Describe(holySkill)
+                + " justice=" + Describe(justiceSkill) + " explode=" + Describe(explosionSkill));
+        }
+
+        private static ActionInfo FindSkillByDisplayName(string displayName)
+        {
+            ActionMgr mgr = UnityEngine.Object.FindObjectOfType<ActionMgr>();
+            if (mgr == null)
+            {
+                return null;
+            }
+            Array categories = Enum.GetValues(typeof(Equipment.EquipCategory));
+            for (int c = 0; c < categories.Length; c++)
+            {
+                List<ActionInfo> list;
+                try
+                {
+                    list = mgr.GetSkillListByType((Equipment.EquipCategory)categories.GetValue(c));
+                }
+                catch (System.Exception)
+                {
+                    continue;
+                }
+                if (list == null)
+                {
+                    continue;
+                }
+                for (int i = 0; i < list.Count; i++)
+                {
+                    ActionInfo s = list[i];
+                    if (s == null || s.anim_clip == null)
+                    {
+                        continue;
+                    }
+                    string name;
+                    try
+                    {
+                        name = s.GetSkillName;
+                    }
+                    catch (System.Exception)
+                    {
+                        continue;
+                    }
+                    if (!string.IsNullOrEmpty(name) && name.IndexOf(displayName, System.StringComparison.Ordinal) >= 0)
+                    {
+                        KeepAlive.Add(s);
+                        return s;
+                    }
+                }
+            }
+            SingleLog.Log.LogWarning("[COMBO] skill not found: " + displayName);
+            return null;
+        }
+
+        private static string Describe(ActionInfo skill)
+        {
+            if (skill == null)
+            {
+                return "null";
+            }
+            return skill.name + "(dmg=" + skill.Damage + " size=" + skill.damage_size
+                + " dir=" + skill.attackDir + " clip=" + (skill.anim_clip != null ? skill.anim_clip.name : "null") + ")";
+        }
+
+        private static ActionInfo LoadSkill(params string[] resourceNames)
+        {
+            for (int i = 0; i < resourceNames.Length; i++)
+            {
+                GameObject prefab = Resources.Load<GameObject>(resourceNames[i]);
+                if (prefab == null)
+                {
+                    continue;
+                }
+                KeepAlive.Add(prefab);
+                ActionInfo skill = prefab.GetComponent<ActionInfo>();
+                if (skill != null && skill.anim_clip != null)
+                {
+                    return skill;
+                }
+                Equipment equip = prefab.GetComponent<Equipment>();
+                if (equip != null)
+                {
+                    ActionInfo found = FindSkill(equip);
+                    if (found != null)
+                    {
+                        return found;
+                    }
+                }
+            }
+            return null;
+        }
+
+        private static ActionInfo FindSkill(Equipment eq)
+        {
+            if (eq == null || string.IsNullOrEmpty(eq.skill))
+            {
+                return null;
+            }
+            ActionMgr mgr = UnityEngine.Object.FindObjectOfType<ActionMgr>();
+            if (mgr == null)
+            {
+                return null;
+            }
+            List<ActionInfo> list = mgr.GetSkillListByType(eq.category);
+            if (list == null)
+            {
+                return null;
+            }
+            for (int i = 0; i < list.Count; i++)
+            {
+                ActionInfo s = list[i];
+                if (s != null && string.Equals(s.name, eq.skill, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    return s;
+                }
+            }
+            return null;
+        }
+
+        private static void Strike(HeroBase hero, ActionInfo skill, int stage)
+        {
+            try
+            {
+                int dir = hero.getDir() >= 0 ? 1 : -1;
+                SpawnEffect(skill, hero, dir);
+                DealDamage(hero, skill, hero.transform.position, Mathf.Max(6f, skill.damage_size.x + 3f),
+                    "stage=" + stage);
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[COMBO] stage " + stage + " failed: " + ex);
+            }
+        }
+
+        private static int DealDamage(HeroBase hero, ActionInfo skill, Vector3 center, float radius, string tag)
+        {
+            int dir = hero.getDir() >= 0 ? 1 : -1;
+            int attack = hero.propertiesInspector.attack;
+            float factor = skill.Damage;
+            if (factor <= 0.01f)
+            {
+                factor = hero.Skill != null && hero.Skill.Damage > 0.01f ? hero.Skill.Damage : 1f;
+            }
+            int damage = Mathf.Max(1, Mathf.RoundToInt((float)attack * factor * hero.attack_damage_factor));
+            bool isCritical = UnityEngine.Random.Range(0, 100) < hero.propertiesInspector.critical;
+            string actionName = string.IsNullOrEmpty(skill.anim_clip_name) ? skill.name : skill.anim_clip_name;
+            int hit = 0;
+            string hits = "";
+            // P1-4: 改用 GetAllCreatures 缓存, 减少高频扫描
+            List<Creature> allList = GetAllCreatures();
+            for (int i = 0; i < allList.Count; i++)
+            {
+                Creature c = allList[i];
+                if (c == null || !c.IsAlive || c is HeroBase)
+                {
+                    continue;
+                }
+                Vector3 pos = c.transform.position;
+                float dx = pos.x - center.x;
+                float dy = pos.y - center.y;
+                if (Mathf.Abs(dy) > 4f)
+                {
+                    continue;
+                }
+                if (dx * dx + dy * dy > radius * radius)
+                {
+                    continue;
+                }
+                AttackInfo info = new AttackInfo();
+                info.origin_damage = damage;
+                info.hard_value = skill.hard_value;
+                info.isCritial = isCritical;
+                info.attacker = hero.transform;
+                info.injurer = c.transform;
+                info.attack_dir = dx >= 0f ? DIR.RIGHT : DIR.LEFT;
+                info.action_name = actionName;
+                info.isCanBeAttacked = true;
+                float backDis = dx >= 0f ? 0.2f : -0.2f;
+                int hpBefore = c.propertiesInspector.CurrentHp;
+                int realDamage = c.BeAttacked(info, backDis, true);
+                if (realDamage > 0 && c.propertiesInspector.CurrentHp == hpBefore)
+                {
+                    try
+                    {
+                        c.DamageCalculateByDebuff(realDamage);
+                        SingleLog.Log.LogInfo("[COMBO] debuff-path damage " + realDamage + " on " + c.name
+                            + " hp=" + c.propertiesInspector.CurrentHp);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        SingleLog.Log.LogWarning("[COMBO] debuff-path failed: " + ex.Message);
+                    }
+                }
+                c.HardValueHandle(info.hard_value, backDis,
+                    new Vector3(dx >= 0f ? 1f : -1f, 0f, 0f),
+                    skill.fell_dwon_dis, realDamage, skill.fell_down_height);
+                if (realDamage > 0 && c.propertiesInspector.CurrentHp == hpBefore)
+                {
+                    ForceCreatureDamage(c, realDamage);
+                }
+                hits += "[" + c.name + ":" + realDamage + "->" + c.propertiesInspector.CurrentHp
+                    + " hpMax=" + c.propertiesInspector.maxHp + " alive=" + c.IsAlive + "]";
+                hit++;
+            }
+            SingleLog.Log.LogInfo("[COMBO] " + tag + " skill=" + skill.name + " dmg=" + damage
+                + " crit=" + isCritical + " hit=" + hit + " radius=" + radius + " dir=" + dir
+                + " scanned=" + allList.Count + " hits=" + hits);
+            return hit;
+        }
+
+        private static System.Reflection.MethodInfo creatureDamageCalculate;
+
+        private static void ForceCreatureDamage(Creature c, int damage)
+        {
+            // P1-5: Config 门控, 默认关闭. 开启后仍会在下方 ForceCreatureDamageCleanup 尝试补死亡流程
+            if (DebugPlugin.ForceDamageEnabled == null || !DebugPlugin.ForceDamageEnabled.Value)
+            {
+                // 默认: 完全不绕过死亡流程, 不调用 ForceCreatureDamage
+                return;
+            }
+            try
+            {
+                int before = c.propertiesInspector.CurrentHp;
+                if (creatureDamageCalculate == null)
+                {
+                    creatureDamageCalculate = typeof(Creature).GetMethod("DamageCalculate",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public,
+                        null, new System.Type[] { typeof(int) }, null);
+                }
+                if (creatureDamageCalculate != null)
+                {
+                    creatureDamageCalculate.Invoke(c, new object[] { damage });
+                }
+                if (c.propertiesInspector.CurrentHp == before)
+                {
+                    int num = damage - c.propertiesInspector.WhiteHp;
+                    if (num > 0)
+                    {
+                        c.propertiesInspector.CurrentHp = Mathf.Max(0, before - num);
+                        c.propertiesInspector.WhiteHp = 0;
+                    }
+                }
+                SingleLog.Log.LogInfo("[COMBO] force base damage " + damage + " on " + c.name
+                    + " hp=" + c.propertiesInspector.CurrentHp + " max=" + c.propertiesInspector.maxHp
+                    + " type=" + c.GetType().Name);
+                // P1-5: ForceCreatureDamage 之后立刻尝试走完整死亡流程
+                if (c.propertiesInspector.CurrentHp <= 0 && c.IsAlive)
+                {
+                    ForceCreatureDamageCleanup(c);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[COMBO] force damage failed: " + ex.Message);
+            }
+        }
+
+        // P1-5: 强制扣血后尝试走死亡流程, 避免 HP=0 但 IsAlive 仍 true
+        private static void ForceCreatureDamageCleanup(Creature c)
+        {
+            try
+            {
+                Monster m = c as Monster;
+                if (m != null)
+                {
+                    System.Reflection.MethodInfo md = typeof(Monster).GetMethod("MonsterDie",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                    if (md != null)
+                    {
+                        md.Invoke(m, null);
+                        SingleLog.Log.LogInfo("[COMBO] force MonsterDie after ForceCreatureDamage: " + c.name);
+                        return;
+                    }
+                }
+                // 通用 Creature.die 兜底
+                System.Reflection.MethodInfo die = typeof(Creature).GetMethod("die",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic);
+                if (die != null)
+                {
+                    die.Invoke(c, null);
+                    SingleLog.Log.LogInfo("[COMBO] force Creature.die after ForceCreatureDamage: " + c.name);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[COMBO] force cleanup failed: " + ex.Message);
+            }
+        }
+
+        private static IEnumerator RainRoutine(HeroBase hero, ActionInfo skill, int count)
+        {
+            GameObject prefab = skill.fly_prefab;
+            if (prefab == null && !string.IsNullOrEmpty(skill.attack_effect))
+            {
+                prefab = Resources.Load<GameObject>(skill.attack_effect);
+            }
+            Vector3 basePos = hero.transform.position;
+            List<Vector3> points = new List<Vector3>();
+            Creature[] all = UnityEngine.Object.FindObjectsOfType<Creature>();
+            List<Creature> targets = new List<Creature>();
+            for (int i = 0; i < all.Length; i++)
+            {
+                Creature c = all[i];
+                if (c == null || !c.IsAlive || c is HeroBase)
+                {
+                    continue;
+                }
+                Vector3 p = c.transform.position;
+                if (Mathf.Abs(p.y - basePos.y) > 4f)
+                {
+                    continue;
+                }
+                if (Mathf.Abs(p.x - basePos.x) > 12f)
+                {
+                    continue;
+                }
+                targets.Add(c);
+            }
+            for (int i = 0; i < count; i++)
+            {
+                if (i < targets.Count)
+                {
+                    points.Add(targets[i].transform.position);
+                }
+                else
+                {
+                    float off = (i - targets.Count) * 2f + 2f;
+                    float sign = (i % 2 == 0) ? 1f : -1f;
+                    points.Add(new Vector3(basePos.x + off * sign, basePos.y, basePos.z));
+                }
+            }
+            List<GameObject> drops = new List<GameObject>();
+            for (int i = 0; i < points.Count; i++)
+            {
+                if (prefab != null)
+                {
+                    GameObject drop = UnityEngine.Object.Instantiate(prefab, points[i], Quaternion.identity);
+                    drop.transform.position = points[i];
+                    drops.Add(drop);
+                }
+            }
+            SingleLog.Log.LogInfo("[RAIN] count=" + points.Count + " targets=" + targets.Count
+                + " prefab=" + (prefab != null ? prefab.name : "null") + " skill=" + skill.name);
+            float groundY = basePos.y;
+            float elapsed = 0f;
+            while (elapsed < 3f)
+            {
+                elapsed += Time.deltaTime;
+                if (elapsed >= 0.3f)
+                {
+                    bool landed = drops.Count == 0;
+                    for (int i = 0; i < drops.Count; i++)
+                    {
+                        if (drops[i] == null || LowestY(drops[i]) <= groundY + 0.5f)
+                        {
+                            landed = true;
+                            break;
+                        }
+                    }
+                    if (landed)
+                    {
+                        break;
+                    }
+                }
+                yield return null;
+            }
+            SingleLog.Log.LogInfo("[RAIN] impact after " + elapsed.ToString("0.00") + "s");
+            for (int i = 0; i < points.Count; i++)
+            {
+                DealDamage(hero, skill, points[i], 3f, "rain=" + i);
+            }
+        }
+
+        private static float LowestY(GameObject go)
+        {
+            Renderer[] renderers = go.GetComponentsInChildren<Renderer>();
+            float min = float.MaxValue;
+            for (int i = 0; i < renderers.Length; i++)
+            {
+                if (renderers[i] == null)
+                {
+                    continue;
+                }
+                min = Mathf.Min(min, renderers[i].bounds.min.y);
+            }
+            return min;
+        }
+
+        private static void EmitExplosionVisuals(HeroBase hero, ActionInfo skill)
+        {
+            try
+            {
+                string eff = null;
+                GameObject prefab = skill.fly_prefab_inNet != null ? skill.fly_prefab_inNet : skill.fly_prefab;
+                if (prefab != null)
+                {
+                    Teran.Skill_Evil_Explosion comp = prefab.GetComponent<Teran.Skill_Evil_Explosion>();
+                    if (comp != null)
+                    {
+                        eff = comp.explosion_effect_name;
+                    }
+                }
+                if (string.IsNullOrEmpty(eff))
+                {
+                    eff = "demon_power_explode";
+                }
+                DDSystem dd = DDSystem.Instance;
+                if (dd == null || dd.effectsMgr == null)
+                {
+                    SingleLog.Log.LogWarning("[BOOM] effectsMgr missing");
+                    return;
+                }
+                int dir = hero.getDir() >= 0 ? 1 : -1;
+                Vector3 p = hero.transform.position;
+                List<Vector3> pts = new List<Vector3>();
+                pts.Add(p);
+                const int outer = 16;
+                const float ringRadius = 4f;
+                for (int i = 0; i < outer; i++)
+                {
+                    float ang = (float)i / outer * Mathf.PI * 2f;
+                    pts.Add(p + new Vector3(Mathf.Cos(ang) * ringRadius, Mathf.Sin(ang) * ringRadius * 0.55f, 0f));
+                }
+                const int inner = 8;
+                for (int i = 0; i < inner; i++)
+                {
+                    float ang = ((float)i / inner + 0.0625f) * Mathf.PI * 2f;
+                    pts.Add(p + new Vector3(Mathf.Cos(ang) * 2f, Mathf.Sin(ang) * 2f * 0.55f, 0f));
+                }
+                int spawned = 0;
+                for (int i = 0; i < pts.Count; i++)
+                {
+                    GameObject go = dd.effectsMgr.getEffectByName(eff);
+                    if (go == null)
+                    {
+                        continue;
+                    }
+                    go.transform.position = pts[i];
+                    NeutralizeDamage(go);
+                    spawned++;
+                }
+                SingleLog.Log.LogInfo("[BOOM] eff=" + eff + " spawned=" + spawned + " radius=" + ringRadius);
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[BOOM] failed: " + ex.Message);
+            }
+        }
+
+        private static void NeutralizeDamage(GameObject go)
+        {
+            try
+            {
+                DamageInfo[] list = go.GetComponentsInChildren<DamageInfo>(true);
+                for (int i = 0; i < list.Length; i++)
+                {
+                    if (list[i] == null)
+                    {
+                        continue;
+                    }
+                    list[i].damage = 0;
+                    list[i].gameObject.SetActive(false);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[BOOM] neutralize failed: " + ex.Message);
+            }
+        }
+
+        private static void SpawnEffect(ActionInfo skill, HeroBase hero, int dir)
+        {
+            Vector3 pos = hero.transform.position + new Vector3(dir * 1.5f, 0.3f, 0f);
+            GameObject go = null;
+            if (skill.fly_prefab != null)
+            {
+                go = UnityEngine.Object.Instantiate(skill.fly_prefab, pos, Quaternion.identity);
+            }
+            else if (!string.IsNullOrEmpty(skill.attack_effect))
+            {
+                GameObject effect = Resources.Load<GameObject>(skill.attack_effect);
+                if (effect != null)
+                {
+                    go = UnityEngine.Object.Instantiate(effect, pos, Quaternion.identity);
+                }
+            }
+            if (go != null)
+            {
+                NeutralizeDamage(go);
+            }
+        }
+    }
+}
