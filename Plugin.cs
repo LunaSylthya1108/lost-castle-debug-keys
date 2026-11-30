@@ -256,7 +256,7 @@ namespace LostCastleDebug
             AutoHealEnabled = Config.Bind("Cheats", "AutoHeal", false,
                 "自动回血 (每 0.5s 回满)");
             MonsterHealthEnabled = Config.Bind("Cheats", "ShowMonsterHealth", true,
-                "在普通小怪脚下显示血条与 当前生命/最大生命 (Boss 与友军不显示)");
+                "在小怪与 Boss 脚下显示血条与 当前生命/最大生命 (友军不显示)");
 
             // === 快捷键配置 (可自定义) ===
             KeyItemBrowser = Config.Bind("Keys", "ItemBrowser", KeyCode.F6, "Ctrl+打开/关闭物品浏览器");
@@ -1549,7 +1549,7 @@ namespace LostCastleDebug
             for (int i = 0; i < monsters.Length; i++)
             {
                 Monster m = monsters[i];
-                if (m == null || !m.IsAlive || m.m_isBoss || m.MyTeamType == hero.MyTeamType)
+                if (m == null || !m.IsAlive || m.MyTeamType == hero.MyTeamType)
                 {
                     continue;
                 }
@@ -2647,7 +2647,7 @@ namespace LostCastleDebug
             GodModeEnabled.Value = GUILayout.Toggle(GodModeEnabled.Value, "  无敌模式（强制满血）", tabStyle);
             AutoHealEnabled.Value = GUILayout.Toggle(AutoHealEnabled.Value, "  自动回血（每 0.5s 回满）", tabStyle);
             MonsterHealthEnabled.Value = GUILayout.Toggle(MonsterHealthEnabled.Value,
-                "  普通小怪血条与生命数值（Boss 不显示）", tabStyle);
+                "  敌人血条与生命数值（小怪与 Boss）", tabStyle);
             MaxStatOverrideEnabled.Value = GUILayout.Toggle(MaxStatOverrideEnabled.Value, "  MaxStat 属性拉满", tabStyle);
             ForceDamageEnabled.Value = GUILayout.Toggle(ForceDamageEnabled.Value, "  ForceDamage 强制扣血（可能卡 Boss 结算）", tabStyle);
             NoSkillCdEnabled.Value = GUILayout.Toggle(NoSkillCdEnabled.Value, "  无技能冷却", tabStyle);
