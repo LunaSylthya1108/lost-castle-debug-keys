@@ -65,6 +65,9 @@ namespace LostCastleDebug
         internal static ConfigEntry<bool> ArmorSpeedEnabled;
         internal static ConfigEntry<float> ArmorMoveSpeedOverride;
         internal static ConfigEntry<bool> GodSwordComboEnabled;
+        internal static ConfigEntry<bool> GodSwordBerserkEnabled;
+        internal static ConfigEntry<float> GodSwordBerserkDamage;
+        internal static ConfigEntry<float> GodSwordBerserkSpeed;
         internal static ConfigEntry<bool> MaxStatOverrideEnabled;
         internal static ConfigEntry<bool> BossForceExitEnabled;
         internal static ConfigEntry<float> BossExitOffsetX;
@@ -130,6 +133,12 @@ namespace LostCastleDebug
                 "覆盖护甲移动速度. -1 = 关闭. 5 = 强制 5f");
             GodSwordComboEnabled = Config.Bind("Cheats", "GodSwordCombo", true,
                 "神剑三连/裁决天降技能 (默认开启)");
+            GodSwordBerserkEnabled = Config.Bind("Cheats", "GodSwordBerserk", true,
+                "持挑战者大剑时附加狂暴 (伤害/移速/攻速提升)");
+            GodSwordBerserkDamage = Config.Bind("Cheats", "GodSwordBerserkDamage", 1.5f,
+                "狂暴伤害倍率 (1.5 = +50%)");
+            GodSwordBerserkSpeed = Config.Bind("Cheats", "GodSwordBerserkSpeed", 0.3f,
+                "狂暴速度加成 (0.3 = +30%)");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
                 "MaxStatTool 开启 (默认开启)");
             BossForceExitEnabled = Config.Bind("Cheats", "BossForceExit", true,
@@ -176,6 +185,7 @@ namespace LostCastleDebug
         private void OnDestroy()
         {
             RestorePause();
+            GodSwordBerserk.Reset();
             UnregisterLogCallback();
             SaveFavorites();
             SaveWindowRect();
@@ -231,6 +241,7 @@ namespace LostCastleDebug
             // P0-3: 清静态缓存, 防止换关后污染
             MaxStatTool.ResetCache();
             GodSwordCombo.ResetCache();
+            GodSwordBerserk.Reset();
             EquipOptimizer.ResetLogged();
             BossStageTracePatch.ResetRecovered();
         }
@@ -322,6 +333,14 @@ namespace LostCastleDebug
                     OpenMasterTab(2);
                 }
             }
+
+            // 挑战者大剑狂暴: 持剑期间持续生效, 换武器/死亡自动撤销
+            Hero berserkHero = GetHero();
+            bool wantBerserk = GodSwordBerserkEnabled != null && GodSwordBerserkEnabled.Value
+                && berserkHero != null && GodSwordCombo.IsGodSword(berserkHero);
+            GodSwordBerserk.Tick(berserkHero, wantBerserk,
+                GodSwordBerserkDamage != null ? GodSwordBerserkDamage.Value : 1.5f,
+                GodSwordBerserkSpeed != null ? GodSwordBerserkSpeed.Value : 0.3f);
 
             // 无敌: 每 0.2s 拉满血 (节流)
             if (GodModeEnabled != null && GodModeEnabled.Value && Time.unscaledTime >= godModeNextCheck)
@@ -1394,6 +1413,11 @@ namespace LostCastleDebug
             {
                 lastDrawnMasterTab = masterTab;
                 if (masterTab == 1) SyncAttrFields();
+                if (masterTab == 3)
+                {
+                    berserkDmgDraft = GodSwordBerserkDamage != null ? GodSwordBerserkDamage.Value : 1.5f;
+                    berserkSpdDraft = GodSwordBerserkSpeed != null ? GodSwordBerserkSpeed.Value : 0.3f;
+                }
             }
             GUILayout.BeginHorizontal();
             MasterTab("物品", 0);
@@ -1578,6 +1602,8 @@ namespace LostCastleDebug
 
         // === 角色属性 ===
         private string attrHp = "", attrAtk = "", attrDef = "", attrCrit = "", attrSpd = "";
+        private float berserkDmgDraft = 1.5f;
+        private float berserkSpdDraft = 0.3f;
         private int lastDrawnMasterTab = -1;
 
         private void SyncAttrFields()
@@ -1700,6 +1726,26 @@ namespace LostCastleDebug
             NoSkillCdEnabled.Value = GUILayout.Toggle(NoSkillCdEnabled.Value, "  无技能冷却", tabStyle);
             ArmorSpeedEnabled.Value = GUILayout.Toggle(ArmorSpeedEnabled.Value, "  护甲移速补丁", tabStyle);
             GodSwordComboEnabled.Value = GUILayout.Toggle(GodSwordComboEnabled.Value, "  God Sword 三连技", tabStyle);
+            GodSwordBerserkEnabled.Value = GUILayout.Toggle(GodSwordBerserkEnabled.Value, "  挑战者大剑自带狂暴（持剑即生效）", tabStyle);
+            if (GodSwordBerserkEnabled.Value)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("狂暴伤害 x" + berserkDmgDraft.ToString("F2"), labelStyle, GUILayout.Width(130));
+                berserkDmgDraft = GUILayout.HorizontalSlider(berserkDmgDraft, 1f, 3f);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("狂暴速度 +" + Mathf.RoundToInt(berserkSpdDraft * 100f) + "%", labelStyle, GUILayout.Width(130));
+                berserkSpdDraft = GUILayout.HorizontalSlider(berserkSpdDraft, 0f, 1f);
+                GUILayout.EndHorizontal();
+                if (GUILayout.Button("应用狂暴参数", tabStyle, GUILayout.Height(26)))
+                {
+                    GodSwordBerserkDamage.Value = Mathf.Round(berserkDmgDraft * 100f) / 100f;
+                    GodSwordBerserkSpeed.Value = Mathf.Round(berserkSpdDraft * 100f) / 100f;
+                    SingleLog.Log.LogInfo("[BERSERK] params applied dmg=" + GodSwordBerserkDamage.Value
+                        + " speed=+" + GodSwordBerserkSpeed.Value);
+                }
+                GUILayout.Label("当前状态：" + (GodSwordBerserk.IsApplied ? "狂暴中" : "未持挑战者大剑"), labelStyle);
+            }
             BossForceExitEnabled.Value = GUILayout.Toggle(BossForceExitEnabled.Value, "  Boss 卡关强制出口", tabStyle);
 
             GUILayout.Space(6f);

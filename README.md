@@ -14,6 +14,7 @@
 | **物品浏览器** | ✅ 开 | 列出全部武器/防具/被动/主动，点击即刷；`♥` 收藏置顶 |
 | **F9 属性刷满** | 读 | 选中物品后，生成满属性版本（仅对调试实例生效） |
 | **God Sword 连招** | ❌ 关 | `Control+Shift+J` 释放 4 段剑雨 + 8 次范围爆炸 |
+| **挑战者大剑狂暴** | ✅ 开 | 手持 God Sword 自动附加狂暴：伤害/移速/攻速提升 + 光环特效，换武器/死亡自动撤销 |
 | **Force Creature Damage** | ❌ 关 | 强制扣血，开启后会补调 `MonsterDie/Creature.die` 走完整死亡流程 |
 | **无技能 CD** | ❌ 关 | 技能立即可释放 |
 | **护甲移速加成** | ❌ 关 | Config 里 `MoveSpeedOverride=-1f` 关闭，设正数启用 |
@@ -66,7 +67,7 @@ dist/LostCastleDebug.dll        编译产物
 
 - **不污染 Resources.Load prefab**：P0 修复后，所有 WriteMax/WriteJustice 仅操作 `InstantiateItem` 返回的实例，不再修改全局 Equipment 资源。
 - **不泄漏 EquipmentInfo.intro**：已删除 SyncInfo 调用，图鉴/商店文案不受调试注入影响。
-- **静态缓存随场景失效**：`OnSceneLoaded` 统一调用 `MaxStatTool.ResetCache()`、`GodSwordCombo.ResetCache()`、`EquipOptimizer.ResetLogged()`、`BossStageTracePatch.ResetRecovered()`。
+- **静态缓存随场景失效**：`OnSceneLoaded` 统一调用 `MaxStatTool.ResetCache()`、`GodSwordCombo.ResetCache()`、`GodSwordBerserk.Reset()`、`EquipOptimizer.ResetLogged()`、`BossStageTracePatch.ResetRecovered()`。
 - **日志统一单入口**：所有模块通过 `SingleLog.Log.LogInfo/Warning/Error` 写日志，BepInEx 中只产生一条 `[LostCastleDebug]` 日志源。
 
 ---
@@ -82,6 +83,9 @@ dist/LostCastleDebug.dll        编译产物
 | `Debug` | `ArmorSpeed` | `false` | 强制护甲移速（UI 显示层） |
 | `Debug` | `ArmorMoveSpeedOverride` | `-1.0` | 实际 MoveSpeed，-1 关闭，建议 `5.0` |
 | `Debug` | `GodSwordCombo` | `true` | 鸿蒙剑连招 |
+| `Debug` | `GodSwordBerserk` | `true` | 持挑战者大剑时附加狂暴 |
+| `Debug` | `GodSwordBerserkDamage` | `1.5` | 狂暴伤害倍率（1.5 = +50%） |
+| `Debug` | `GodSwordBerserkSpeed` | `0.3` | 狂暴速度加成（0.3 = +30%） |
 | `Debug` | `MaxStatOverride` | `true` | F9 属性刷满 |
 | `Debug` | `BossForceExit` | `true` | Boss 卡关时在倒地处放置出口 |
 | `Debug` | `BossExitOffsetX` | `18.0` | 出口相对 Boss 死亡位置的 X 偏移 |
