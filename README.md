@@ -1,15 +1,90 @@
-# Lost Castle Boss Fix
+# Lost Castle Debug Keys
 
-修复《Lost Castle（失落城堡）》中**击杀 Boss 后不出死亡动画、无法结算、卡在关卡里无法进入出口**的 bug。
+基于 BepInEx 5 的《Lost Castle（失落城堡）》调试/辅助插件，覆盖 **属性刷满、Boss 连招、Boss 卡关修复、物品浏览器、一键被动、无技能 CD、移速加成** 等功能。
 
-## 问题表现
+所有作弊项均 **默认关闭**，首次运行在 `BepInEx/config/config.lostcastledebug.cfg` 中打开。
+
+---
+
+## 功能清单
+
+| 模块 | 默认 | 说明 |
+| --- | --- | --- |
+| **F6 物品浏览器** | ✅ 开 | 窗口列出全部武器/防具/被动，点击即刷 |
+| **F9 属性刷满** | 读 | 选中物品后，生成满属性版本（仅对调试实例生效） |
+| **God Sword 连招** | ❌ 关 | `Control+Shift+J` 释放 4 段剑雨 + 8 次范围爆炸 |
+| **Force Creature Damage** | ❌ 关 | 强制扣血，开启后会补调 `MonsterDie/Creature.die` 走完整死亡流程 |
+| **无技能 CD** | ❌ 关 | 技能立即可释放 |
+| **护甲移速加成** | ❌ 关 | Config 里 `MoveSpeedOverride=-1f` 关闭，设正数启用 |
+| **Boss Force Exit** | ✅ 开 | 多阶段 Boss 卡关时在倒地处放置出口 |
+| **一键被动** | 读 | 浏览器里 `[All Passives]` 按钮 |
+
+---
+
+## 快捷键
+
+| 按键 | 功能 |
+| --- | --- |
+| `F6` | 打开/关闭物品浏览器 |
+| `F9` | 对当前选中物品应用满属性 |
+| `Control + Shift + J` | 释放鸿蒙剑连招（需 Config 开启） |
+| `Control + Shift + ?` | 强制 Boss 死亡（走完整结算流程） |
+| `F7 / F8` | 快速刷武器/防具池（调试用） |
+| `F10` | 打印当前关卡生成的装备池 |
+
+---
+
+## 目录结构（v2.7.4 起）
+
+```
+Plugin.cs                       BepInPlugin 入口 + DebugPlugin 主类 + SingleLog 日志统一
+Core/ItemEntry.cs               浏览器里单条物品的 UI 数据
+MaxStat/EquipOptimizer.cs       属性池构建、best 属性聚合
+MaxStat/MaxStatTool.cs          WriteMax / WriteJustice、缓存管理、Apply 计划
+BossFix/BossTools.cs            ForceBossDeath、KillAllProperly 反射封装
+Combo/GodSwordCombo.cs          GodSwordCombo 主逻辑 + ComboRunner 协程
+Patches/Patches.cs              全部 HarmonyPatch（Trace / Armor / Cd / BossStage / CleanScene）
+LostCastleDebug.csproj          项目文件
+dist/LostCastleDebug.dll        编译产物
+```
+
+### 关键设计
+
+- **不污染 Resources.Load prefab**：P0 修复后，所有 WriteMax/WriteJustice 仅操作 `InstantiateItem` 返回的实例，不再修改全局 Equipment 资源。
+- **不泄漏 EquipmentInfo.intro**：已删除 SyncInfo 调用，图鉴/商店文案不受调试注入影响。
+- **静态缓存随场景失效**：`OnSceneLoaded` 统一调用 `MaxStatTool.ResetCache()`、`GodSwordCombo.ResetCache()`、`EquipOptimizer.ResetLogged()`、`BossStageTracePatch.ResetRecovered()`。
+- **日志统一单入口**：所有模块通过 `SingleLog.Log.LogInfo/Warning/Error` 写日志，BepInEx 中只产生一条 `[LostCastleDebug]` 日志源。
+
+---
+
+## BepInEx 配置项
+
+首次运行自动生成 `BepInEx/config/config.lostcastledebug.cfg`：
+
+| Section | Key | 默认 | 说明 |
+| --- | --- | --- | --- |
+| `Debug` | `ForceDamage` | `false` | 强制扣血（连招内调用），开启后补走死亡流程 |
+| `Debug` | `NoSkillCd` | `false` | 技能无冷却 |
+| `Debug` | `ArmorSpeed` | `false` | 强制护甲移速（UI 显示层） |
+| `Debug` | `ArmorMoveSpeedOverride` | `-1.0` | 实际 MoveSpeed，-1 关闭，建议 `5.0` |
+| `Debug` | `GodSwordCombo` | `true` | 鸿蒙剑连招 |
+| `Debug` | `MaxStatOverride` | `true` | F9 属性刷满 |
+| `Debug` | `BossForceExit` | `true` | Boss 卡关时在倒地处放置出口 |
+| `Debug` | `BossExitOffsetX` | `18.0` | 出口相对 Boss 死亡位置的 X 偏移 |
+| `Debug` | `ExitWayNearBosses` | `AI_Boss_EvilHunter_P2,AI_Boss_DemonLord_Final,AI_Boss_EvilEarl_P3` | 需要放置出口的 Boss 类名，逗号分隔 |
+
+---
+
+## Boss 卡关修复（原 Lost Castle Boss Fix 功能）
+
+### 问题
 
 - 多阶段 Boss 血量清空后不播放死亡动画，站在原地不动。
 - Boss 已死但关卡不结算，出口不激活或无法交互。
 - 第四章、隐藏关（亡灵之主）因两个分支出口位置不固定而无法正常进入下一关。
 - 二阶段 Boss 在死亡动画未执行到最后一帧时，输入层被锁为 `IGNORE`，玩家无法进门。
 
-## 修复内容
+### 处理
 
 | 目标 | 处理 |
 | --- | --- |
@@ -18,19 +93,11 @@
 | 死亡动画未执行到末尾 | 显式调用 `EvtDieOver()` / `EvilHunterDieOver()`，失败时恢复输入层为 `GAME` |
 | 二阶段 Boss（`AI_Boss_DeathLord_II`） | 额外补播死亡动画 |
 | 第四章、隐藏关出口不固定 | 全灭 8 秒后调用关卡真实出口对象 `StageWayActive()` 结算，不使用硬编码场景名 |
-| 其他章节出口偏移 | 将 `exit_ways` 移动到 Boss 倒地处，由玩家自行进门结算 |
+| 其他章节出口偏移 | 将 `exit_ways` 移动到 Boss 倒地处（`ai.transform.position + (BossExitOffsetX, 0, 0)`） |
 
 设计原则：**不强制触发结算、不跳过章节与 DLC 选择**，只补播动画与移动/激活出口，最终结算仍由玩家进门完成。
 
-兜底判定基于 `BossStageCtrl.boss_list` 全灭状态（每秒采样，先拷贝快照再遍历，避免遍历中修改导致越界），等待 8 秒执行死亡兜底，30 秒仍无结算则强制激活出口。
-
-## 目录结构
-
-```
-Plugin.cs                   插件源码
-LostCastleDebug.csproj      项目文件
-dist/LostCastleDebug.dll    编译产物
-```
+---
 
 ## 构建
 
@@ -47,12 +114,25 @@ copy bin\Release\netstandard2.1\LostCastleDebug.dll <游戏目录>\BepInEx\plugi
 
 依赖 BepInEx 5（x64）。
 
+---
+
 ## 日志
 
-来源 `LC-Trace`，在 `BepInEx/LogOutput.log` 中过滤 `[TRACE]` 与 `[FIX]`：
+统一来源 `LostCastleDebug`，在 `BepInEx/LogOutput.log` 中过滤 `[LostCastleDebug]`：
 
-- `[TRACE] bosslist ... isBossDie=...` 每秒的 Boss 存活状态
-- `[FIX] forced MonsterDie ...` 补调标准死亡流程
-- `[FIX] replayed BossDie ...` 补播 Boss 死亡流程
-- `[FIX] invoked EvtDieOver ...` 补触发死亡结束事件
-- `[FIX] <level> force exit, scene=...` 第四章/隐藏关强制出口
+| 前缀 | 含义 |
+| --- | --- |
+| `[TRACE]` | Boss 存活状态每秒采样 |
+| `[FIX]` | 补调死亡流程 / 补播死亡动画 / 强制出口 |
+| `[MAX]` | 属性刷满计划（仅打印，不写全局资源） |
+| `[COMBO]` | 连招协程、伤害结算 |
+| `[BROWSER]` | 物品浏览器加载 |
+
+---
+
+## 版本
+
+- **v2.7.4**：P0-P3 修复 + 文件拆分（7 文件 + SingleLog 统一 + Config 门控）
+- **v2.6**：BOSS 多阶段卡关修复 + 鸿蒙剑连招 + MaxStat 属性计算
+- **v2.5**：物品浏览器 / 被动一键获取 / 无技能 CD
+- **v1.0**：初始版 Boss 结算修复
