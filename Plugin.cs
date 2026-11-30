@@ -58,6 +58,8 @@ namespace LostCastleDebug
         private GUIStyle dimStyle;
         private GUIStyle headerStyle;
         private GUIStyle searchStyle;
+        private GUIStyle monsterHpStyle;
+        private GUIStyle monsterHpShadowStyle;
         private Texture2D texAccent;
         private Font uiFont;
 
@@ -106,6 +108,7 @@ namespace LostCastleDebug
         internal static ConfigEntry<float> BossExitOffsetX;
         internal static ConfigEntry<bool> GodModeEnabled;
         internal static ConfigEntry<bool> AutoHealEnabled;
+        internal static ConfigEntry<bool> MonsterHealthEnabled;
         internal static ConfigEntry<KeyCode> KeyItemBrowser;
         internal static ConfigEntry<KeyCode> KeyForceBossDie;
         internal static ConfigEntry<KeyCode> KeyClearField;
@@ -252,6 +255,8 @@ namespace LostCastleDebug
                 "无敌模式 (强制满血)");
             AutoHealEnabled = Config.Bind("Cheats", "AutoHeal", false,
                 "自动回血 (每 0.5s 回满)");
+            MonsterHealthEnabled = Config.Bind("Cheats", "ShowMonsterHealth", true,
+                "在普通小怪脚下显示血条与 当前生命/最大生命 (Boss 与友军不显示)");
 
             // === 快捷键配置 (可自定义) ===
             KeyItemBrowser = Config.Bind("Keys", "ItemBrowser", KeyCode.F6, "Ctrl+打开/关闭物品浏览器");
@@ -1510,6 +1515,7 @@ namespace LostCastleDebug
         private void OnGUI()
         {
             if (windowStyle == null) EnsureStyles();
+            DrawMonsterHealthOverlay();
             if (showMaster)
             {
                 string[] names = { "物品", "角色", "关卡", "调试开关", "日志", "性能" };
@@ -1522,6 +1528,64 @@ namespace LostCastleDebug
                 contractRect = GUILayout.Window(918274, contractRect, DrawContractWindow,
                     GUIContent.none, contractWindowStyle);
             }
+        }
+
+        private void DrawMonsterHealthOverlay()
+        {
+            if (MonsterHealthEnabled == null || !MonsterHealthEnabled.Value
+                || Event.current.type != EventType.Repaint)
+            {
+                return;
+            }
+            Camera cam = Camera.main;
+            Hero hero = GetHero();
+            if (cam == null || hero == null)
+            {
+                return;
+            }
+            Monster[] monsters = UnityEngine.Object.FindObjectsOfType<Monster>();
+            Color oldColor = GUI.color;
+            const float width = 86f;
+            for (int i = 0; i < monsters.Length; i++)
+            {
+                Monster m = monsters[i];
+                if (m == null || !m.IsAlive || m.m_isBoss || m.MyTeamType == hero.MyTeamType)
+                {
+                    continue;
+                }
+                var pi = m.propertiesInspector;
+                if (pi == null || pi.maxHp <= 0 || pi.CurrentHp <= 0)
+                {
+                    continue;
+                }
+                Vector3 screen = cam.WorldToScreenPoint(m.transform.position);
+                if (screen.z <= 0f || screen.x < 0f || screen.x > Screen.width
+                    || screen.y < 0f || screen.y > Screen.height)
+                {
+                    continue;
+                }
+                float x = screen.x - width * 0.5f;
+                float y = Screen.height - screen.y + 8f;
+                if (y < 0f || y + 27f > Screen.height)
+                {
+                    continue;
+                }
+                float ratio = Mathf.Clamp01((float)pi.CurrentHp / pi.maxHp);
+                Rect back = new Rect(x, y, width, 7f);
+                GUI.color = new Color(0f, 0f, 0f, 0.78f);
+                GUI.DrawTexture(back, Texture2D.whiteTexture);
+                GUI.color = Color.Lerp(new Color(0.9f, 0.18f, 0.15f, 0.95f),
+                    new Color(0.25f, 0.9f, 0.35f, 0.95f), ratio);
+                GUI.DrawTexture(new Rect(x + 1f, y + 1f, (width - 2f) * ratio, 5f),
+                    Texture2D.whiteTexture);
+                GUI.color = Color.white;
+                string text = pi.CurrentHp + "/" + pi.maxHp;
+                Rect label = new Rect(x, y + 7f, width, 20f);
+                GUI.Label(new Rect(label.x + 1f, label.y + 1f, label.width, label.height),
+                    text, monsterHpShadowStyle);
+                GUI.Label(label, text, monsterHpStyle);
+            }
+            GUI.color = oldColor;
         }
 
         private void EnsureStyles()
@@ -1628,6 +1692,16 @@ namespace LostCastleDebug
             dimStyle = new GUIStyle(labelStyle);
             dimStyle.normal.textColor = dim;
             dimStyle.fontSize = 12;
+
+            monsterHpStyle = new GUIStyle(labelStyle);
+            monsterHpStyle.fontSize = 12;
+            monsterHpStyle.fontStyle = FontStyle.Bold;
+            monsterHpStyle.alignment = TextAnchor.MiddleCenter;
+            monsterHpStyle.fixedHeight = 20f;
+            monsterHpStyle.padding = new RectOffset(0, 0, 0, 0);
+            monsterHpStyle.normal.textColor = Color.white;
+            monsterHpShadowStyle = new GUIStyle(monsterHpStyle);
+            monsterHpShadowStyle.normal.textColor = new Color(0f, 0f, 0f, 0.9f);
 
             headerStyle = new GUIStyle(labelStyle);
             headerStyle.fontSize = 15;
@@ -1741,6 +1815,8 @@ namespace LostCastleDebug
                 dimStyle.font = uiFont;
                 headerStyle.font = uiFont;
                 searchStyle.font = uiFont;
+                monsterHpStyle.font = uiFont;
+                monsterHpShadowStyle.font = uiFont;
                 cardTitleStyle.font = uiFont;
                 ratingStyle.font = uiFont;
                 contractWindowStyle.font = uiFont;
@@ -2570,6 +2646,8 @@ namespace LostCastleDebug
             GUILayout.Label("—— 功能开关（点击立即生效并写入配置文件） ——", labelStyle);
             GodModeEnabled.Value = GUILayout.Toggle(GodModeEnabled.Value, "  无敌模式（强制满血）", tabStyle);
             AutoHealEnabled.Value = GUILayout.Toggle(AutoHealEnabled.Value, "  自动回血（每 0.5s 回满）", tabStyle);
+            MonsterHealthEnabled.Value = GUILayout.Toggle(MonsterHealthEnabled.Value,
+                "  普通小怪血条与生命数值（Boss 不显示）", tabStyle);
             MaxStatOverrideEnabled.Value = GUILayout.Toggle(MaxStatOverrideEnabled.Value, "  MaxStat 属性拉满", tabStyle);
             ForceDamageEnabled.Value = GUILayout.Toggle(ForceDamageEnabled.Value, "  ForceDamage 强制扣血（可能卡 Boss 结算）", tabStyle);
             NoSkillCdEnabled.Value = GUILayout.Toggle(NoSkillCdEnabled.Value, "  无技能冷却", tabStyle);

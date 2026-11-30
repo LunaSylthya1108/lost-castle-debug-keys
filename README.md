@@ -13,7 +13,8 @@
 | **F2 总调试面板** | ✅ 开 | 单窗口整合 物品/角色/关卡/开关/日志/性能 六个页签 |
 | **物品浏览器** | ✅ 开 | 列出全部武器/防具/被动/主动，点击即刷；`♥` 收藏置顶 |
 | **F9 属性刷满** | 读 | 选中物品后，生成满属性版本（仅对调试实例生效） |
-| **God Sword 连招** | ❌ 关 | `Control+Shift+J` 释放 4 段连招：处决、圣剑、8 次剑雨与 25 发范围魔爆 |
+| **普通小怪血条** | ✅ 开 | 在普通小怪脚下显示血条与 当前生命/最大生命；Boss、友军、死亡及镜头外单位不显示 |
+| **God Sword 连招** | ❌ 关 | `Control+Shift+J` 释放 4 段连招：处决、圣剑、8 次剑雨与 25 发范围魔爆；技能期间获得星钢系列原生「不朽守护」，连段结束即移除 |
 | **挑战者大剑狂暴** | ✅ 开 | 手持 God Sword 自动附加狂暴：伤害/移速/攻速提升 + 光环特效，换武器/死亡自动撤销 |
 | **炼狱模式** | ✅ 开 | 比噩梦更狠：敌人生命 ×3、速度 +40%、伤害 ×1.5，玩家伤害 ×0.7；每次清房保底掉落 4 个普通黄金宝箱（`goldenChest`，非黄金大宝箱）与 1 个随机被动 |
 | **噩梦 NPC 联动** | ✅ 开 | 在噩梦祭坛/NPC 选择噩梦时自动开启炼狱模式 |
@@ -91,6 +92,7 @@ dist/LostCastleDebug.dll        编译产物
 | `Debug` | `GodSwordBerserkDamage` | `1.5` | 狂暴伤害倍率（1.5 = +50%） |
 | `Debug` | `GodSwordBerserkSpeed` | `0.3` | 狂暴速度加成（0.3 = +30%） |
 | `Debug` | `MaxStatOverride` | `true` | F9 属性刷满 |
+| `Cheats` | `ShowMonsterHealth` | `true` | 普通小怪脚下血条与生命数值，可在调试开关页切换 |
 | `Debug` | `BossForceExit` | `true` | Boss 卡关时在倒地处放置出口 |
 | `Debug` | `BossExitOffsetX` | `18.0` | 出口相对 Boss 死亡位置的 X 偏移 |
 | `Debug` | `ExitWayNearBosses` | `AI_Boss_EvilHunter_P2,AI_Boss_DemonLord_Final,AI_Boss_EvilEarl_P3` | 需要放置出口的 Boss 类名，逗号分隔 |

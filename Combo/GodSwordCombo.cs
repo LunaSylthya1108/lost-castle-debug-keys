@@ -39,6 +39,8 @@ namespace LostCastleDebug
         
 
         private static readonly HashSet<int> Running = new HashSet<int>();
+        private static readonly Dictionary<int, Skill_Immortal_Shield> ActiveImmortalGuards =
+            new Dictionary<int, Skill_Immortal_Shield>();
         private static readonly List<UnityEngine.Object> KeepAlive = new List<UnityEngine.Object>();
 
         // P1-4: DealDamage 的 Creature 缓存, DealDamage 内部每次调用刷新一次, 高频场景减少全扫描
@@ -62,17 +64,20 @@ namespace LostCastleDebug
         private static ActionInfo justiceSkill;
         private static ActionInfo explosionSkill;
         private static ActionInfo dashSkill;
+        private static ActionInfo immortalSkill;
         private static bool skillsResolved;
 
         // P0-3: 换关时重置所有技能引用, 避免 ActionMgr 重建后引用失效
         internal static void ResetCache()
         {
+            StopAllImmortalGuards();
             Running.Clear();
             KeepAlive.Clear();
             holySkill = null;
             justiceSkill = null;
             explosionSkill = null;
             dashSkill = null;
+            immortalSkill = null;
             skillsResolved = false;
             cachedCreatures = null;
             cachedCreaturesAt = 0f;
@@ -108,6 +113,8 @@ namespace LostCastleDebug
             AnimationClip originalClip = original != null ? original.anim_clip : null;
             try
             {
+                ResolveSkills();
+                StartImmortalGuard(hero, id);
                 if (animator == null)
                 {
                     yield break;
@@ -127,6 +134,7 @@ namespace LostCastleDebug
             }
             finally
             {
+                StopImmortalGuard(id);
                 if (animator != null && originalClip != null)
                 {
                     SetSkillClip(animator, originalClip);
@@ -239,6 +247,89 @@ namespace LostCastleDebug
             controller.ApplyOverrides(overrides);
         }
 
+        private static void StartImmortalGuard(HeroBase hero, int id)
+        {
+            StopImmortalGuard(id);
+            if (hero == null || immortalSkill == null || hero.photonView == null)
+            {
+                SingleLog.Log.LogWarning("[GUARD] immortal skill or owner missing");
+                return;
+            }
+            try
+            {
+                GameObject prefab = immortalSkill.fly_prefab_inNet != null
+                    ? immortalSkill.fly_prefab_inNet : immortalSkill.fly_prefab;
+                if (prefab == null || prefab.GetComponentInChildren<Skill_Immortal_Shield>(true) == null)
+                {
+                    SingleLog.Log.LogWarning("[GUARD] native Immortal Shield prefab not found on " + immortalSkill.name);
+                    return;
+                }
+                ExtraObjInNetToken token = new ExtraObjInNetToken();
+                token.sync_view_id = hero.photonView.ViewID;
+                token.sync_seed = UnityEngine.Random.Range(-100000000, 100000000);
+                token.OwnerType = Creature.CreatureType.Player;
+                token.TeamType = hero.MyTeamType;
+                GameObject go = PunGameLobbyCtrl.InstantiateMasterObject(prefab.name,
+                    hero.transform.position, Quaternion.identity, 0, token.data);
+                Skill_Immortal_Shield shield = go != null
+                    ? go.GetComponentInChildren<Skill_Immortal_Shield>(true) : null;
+                if (shield == null)
+                {
+                    SingleLog.Log.LogWarning("[GUARD] spawned object has no Immortal Shield component");
+                    return;
+                }
+                ActiveImmortalGuards[id] = shield;
+                SingleLog.Log.LogInfo("[GUARD] started hero=" + hero.name + " prefab=" + prefab.name);
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[GUARD] start failed: " + ex.Message);
+            }
+        }
+
+        private static void StopImmortalGuard(int id)
+        {
+            Skill_Immortal_Shield shield;
+            if (!ActiveImmortalGuards.TryGetValue(id, out shield))
+            {
+                return;
+            }
+            ActiveImmortalGuards.Remove(id);
+            try
+            {
+                if (shield != null)
+                {
+                    FieldInfo destroyedField = typeof(ExtraObjInNet).GetField("isDestroyed",
+                        BindingFlags.Instance | BindingFlags.NonPublic);
+                    bool destroyed = destroyedField != null && (bool)destroyedField.GetValue(shield);
+                    if (!destroyed)
+                    {
+                        MethodInfo destroyMethod = typeof(Skill_Immortal_Shield).GetMethod("DestroyObj",
+                            BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+                        if (destroyMethod != null)
+                        {
+                            destroyMethod.Invoke(shield, null);
+                        }
+                    }
+                }
+                SingleLog.Log.LogInfo("[GUARD] stopped heroId=" + id);
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[GUARD] stop failed: " + ex.Message);
+            }
+        }
+
+        private static void StopAllImmortalGuards()
+        {
+            List<int> ids = new List<int>(ActiveImmortalGuards.Keys);
+            for (int i = 0; i < ids.Count; i++)
+            {
+                StopImmortalGuard(ids[i]);
+            }
+            ActiveImmortalGuards.Clear();
+        }
+
         private static bool TrySpawnAura(HeroBase hero, ActionInfo skill)
         {
             try
@@ -319,8 +410,14 @@ namespace LostCastleDebug
             justiceSkill = LoadSkill("sword of justice", "Sword Of Justice");
             explosionSkill = FindSkillByDisplayName("魔爆");
             dashSkill = FindSkillByDisplayName("厄运处决");
+            immortalSkill = FindSkillByDisplayName("不朽守护");
+            if (immortalSkill == null)
+            {
+                immortalSkill = FindSkillByDisplayName("Immortal");
+            }
             SingleLog.Log.LogInfo("[COMBO] dash=" + Describe(dashSkill) + " holy=" + Describe(holySkill)
-                + " justice=" + Describe(justiceSkill) + " explode=" + Describe(explosionSkill));
+                + " justice=" + Describe(justiceSkill) + " explode=" + Describe(explosionSkill)
+                + " immortal=" + Describe(immortalSkill));
         }
 
         private static ActionInfo FindSkillByDisplayName(string displayName)
