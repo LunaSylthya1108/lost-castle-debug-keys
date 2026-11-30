@@ -178,7 +178,7 @@ namespace LostCastleDebug
         {
             // BepInEx config
             ForceDamageEnabled = Config.Bind("Cheats", "ForceDamage", false,
-                "ForceCreatureDamage 开启 (生命最低扣到最大生命的 40%)");
+                "ForceCreatureDamage 开启 (会绕过死亡流程, 可能导致 Boss 卡关)");
             NoSkillCdEnabled = Config.Bind("Cheats", "NoSkillCd", false,
                 "无技能冷却 (默认关闭)");
             ArmorSpeedEnabled = Config.Bind("Cheats", "ArmorSpeedPatch", false,
@@ -211,7 +211,7 @@ namespace LostCastleDebug
             ContractAtkLevel = Config.Bind("Contracts", "AtkLevel", 0, "火力压制: 敌人伤害额外 +30%/级");
             ContractSpeedLevel = Config.Bind("Contracts", "SpeedLevel", 0, "疾行: 敌人速度额外 +15%/级");
             ContractWeakLevel = Config.Bind("Contracts", "WeakLevel", 0, "虚弱: 玩家伤害额外 -15%/级");
-            ContractCorrodeLevel = Config.Bind("Contracts", "CorrodeLevel", 0, "腐蚀: 每秒损失 0.1% 最大生命/级");
+            ContractCorrodeLevel = Config.Bind("Contracts", "CorrodeLevel", 0, "腐蚀: 每秒损失 0.1% 最大生命/级 (最低保留 40%)");
             ContractArmorLevel = Config.Bind("Contracts", "ArmorLevel", 0, "重甲: 敌人防御 +30%/级");
             ContractRegenLevel = Config.Bind("Contracts", "RegenLevel", 0, "再生: 敌人每秒回复 0.5% 最大生命/级");
             ContractFragileLevel = Config.Bind("Contracts", "FragileLevel", 0, "脆弱: 玩家受到伤害 +10%/级");
@@ -1833,7 +1833,7 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#02", Name = "源石环境：侵蚀", Effect = "敌人伤害 +30%/级", Entry = ContractAtkLevel, Max = 5 },
                     new ContractDef { Id = "#03", Name = "源石环境：刺激", Effect = "敌人速度 +15%/级", Entry = ContractSpeedLevel, Max = 5 },
                     new ContractDef { Id = "#04", Name = "战术限制：火力管制", Effect = "玩家伤害 -15%/级", Entry = ContractWeakLevel, Max = 5 },
-                    new ContractDef { Id = "#05", Name = "源石环境：腐化", Effect = "每秒 -0.1% 最大生命/级", Entry = ContractCorrodeLevel, Max = 5 },
+                    new ContractDef { Id = "#05", Name = "源石环境：腐化", Effect = "每秒 -0.1% 生命/级（不低于 40%）", Entry = ContractCorrodeLevel, Max = 5 },
                     new ContractDef { Id = "#06", Name = "协同：重装甲", Effect = "敌人防御 +30%/级", Entry = ContractArmorLevel, Max = 5 },
                     new ContractDef { Id = "#07", Name = "源石环境：再生", Effect = "敌人回血 0.5%/级", Entry = ContractRegenLevel, Max = 5 },
                     new ContractDef { Id = "#08", Name = "战术限制：无防护", Effect = "玩家承伤 +10%/级", Entry = ContractFragileLevel, Max = 5 },
@@ -2326,7 +2326,7 @@ namespace LostCastleDebug
             GodModeEnabled.Value = GUILayout.Toggle(GodModeEnabled.Value, "  无敌模式（强制满血）", tabStyle);
             AutoHealEnabled.Value = GUILayout.Toggle(AutoHealEnabled.Value, "  自动回血（每 0.5s 回满）", tabStyle);
             MaxStatOverrideEnabled.Value = GUILayout.Toggle(MaxStatOverrideEnabled.Value, "  MaxStat 属性拉满", tabStyle);
-            ForceDamageEnabled.Value = GUILayout.Toggle(ForceDamageEnabled.Value, "  ForceDamage 强制扣血（生命不低于 40%）", tabStyle);
+            ForceDamageEnabled.Value = GUILayout.Toggle(ForceDamageEnabled.Value, "  ForceDamage 强制扣血（可能卡 Boss 结算）", tabStyle);
             NoSkillCdEnabled.Value = GUILayout.Toggle(NoSkillCdEnabled.Value, "  无技能冷却", tabStyle);
             ArmorSpeedEnabled.Value = GUILayout.Toggle(ArmorSpeedEnabled.Value, "  护甲移速补丁", tabStyle);
             GodSwordComboEnabled.Value = GUILayout.Toggle(GodSwordComboEnabled.Value, "  God Sword 三连技", tabStyle);

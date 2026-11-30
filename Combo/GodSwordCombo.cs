@@ -542,8 +542,6 @@ namespace LostCastleDebug
             try
             {
                 int before = c.propertiesInspector.CurrentHp;
-                // 强制扣血不再把生命压到最大生命的 40% 以下，避免绕过死亡流程
-                int floorHp = Mathf.Max(1, Mathf.CeilToInt(c.propertiesInspector.maxHp * 0.4f));
                 if (creatureDamageCalculate == null)
                 {
                     creatureDamageCalculate = typeof(Creature).GetMethod("DamageCalculate",
@@ -559,13 +557,9 @@ namespace LostCastleDebug
                     int num = damage - c.propertiesInspector.WhiteHp;
                     if (num > 0)
                     {
-                        c.propertiesInspector.CurrentHp = Mathf.Max(floorHp, before - num);
+                        c.propertiesInspector.CurrentHp = Mathf.Max(0, before - num);
                         c.propertiesInspector.WhiteHp = 0;
                     }
-                }
-                if (c.propertiesInspector.CurrentHp < floorHp)
-                {
-                    c.propertiesInspector.CurrentHp = floorHp;
                 }
                 SingleLog.Log.LogInfo("[COMBO] force base damage " + damage + " on " + c.name
                     + " hp=" + c.propertiesInspector.CurrentHp + " max=" + c.propertiesInspector.maxHp

@@ -197,7 +197,7 @@ namespace LostCastleDebug
             Tick();
         }
 
-        /// <summary>腐蚀合约：每秒按最大生命百分比扣血，最低保留 1 点。</summary>
+        /// <summary>腐蚀合约：每秒按最大生命百分比扣血，最低保留最大生命的 40%。</summary>
         private static void ApplyCorrosion()
         {
             int lv = CorrodeLevel;
@@ -223,14 +223,16 @@ namespace LostCastleDebug
                     return;
                 }
                 int hp = pi.CurrentHp;
-                if (hp <= 1)
+                // 腐化不把生命压到最大生命的 40% 以下
+                int floorHp = Mathf.Max(1, Mathf.CeilToInt(pi.maxHp * 0.4f));
+                if (hp <= floorHp)
                 {
                     return;
                 }
                 int dmg = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * 0.001f * lv));
-                if (hp - dmg < 1)
+                if (hp - dmg < floorHp)
                 {
-                    dmg = hp - 1;
+                    dmg = hp - floorHp;
                 }
                 pi.CurrentHp = hp - dmg;
             }
