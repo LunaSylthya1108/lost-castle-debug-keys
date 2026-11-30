@@ -72,6 +72,14 @@ namespace LostCastleDebug
         internal static ConfigEntry<bool> GodSwordBerserkEnabled;
         internal static ConfigEntry<float> GodSwordBerserkDamage;
         internal static ConfigEntry<float> GodSwordBerserkSpeed;
+
+        // 炼狱模式
+        internal static ConfigEntry<bool> LunaticEnabled;
+        internal static ConfigEntry<float> LunaticEnemyHp;
+        internal static ConfigEntry<float> LunaticSpeedAdd;
+        internal static ConfigEntry<float> LunaticEnemyDamage;
+        internal static ConfigEntry<float> LunaticPlayerDamage;
+        internal static ConfigEntry<bool> LunaticNoSupply;
         internal static ConfigEntry<bool> MaxStatOverrideEnabled;
         internal static ConfigEntry<bool> BossForceExitEnabled;
         internal static ConfigEntry<float> BossExitOffsetX;
@@ -147,6 +155,20 @@ namespace LostCastleDebug
                 "狂暴伤害倍率 (1.5 = +50%)");
             GodSwordBerserkSpeed = Config.Bind("Cheats", "GodSwordBerserkSpeed", 0.3f,
                 "狂暴速度加成 (0.3 = +30%)");
+
+            // === 炼狱模式（比噩梦更狠）===
+            LunaticEnabled = Config.Bind("Lunatic", "Enabled", true,
+                "炼狱模式总开关");
+            LunaticEnemyHp = Config.Bind("Lunatic", "EnemyHpMult", 3f,
+                "敌人最大生命倍率 (3 = 300%)");
+            LunaticSpeedAdd = Config.Bind("Lunatic", "EnemySpeedAdd", 0.4f,
+                "敌人移速/攻速加成 (0.4 = +40%)");
+            LunaticEnemyDamage = Config.Bind("Lunatic", "EnemyDamageMult", 1.5f,
+                "敌人对玩家伤害倍率 (1.5 = 150%)");
+            LunaticPlayerDamage = Config.Bind("Lunatic", "PlayerDamageMult", 0.7f,
+                "玩家造成伤害倍率 (0.7 = 70%)");
+            LunaticNoSupply = Config.Bind("Lunatic", "NoSupplyDrop", true,
+                "完全关闭补给掉落（瓶罐与敌人都不掉）");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
                 "MaxStatTool 开启 (默认开启)");
             BossForceExitEnabled = Config.Bind("Cheats", "BossForceExit", true,
@@ -364,6 +386,9 @@ namespace LostCastleDebug
             GodSwordBerserk.Tick(berserkHero, wantBerserk,
                 GodSwordBerserkDamage != null ? GodSwordBerserkDamage.Value : 1.5f,
                 GodSwordBerserkSpeed != null ? GodSwordBerserkSpeed.Value : 0.3f);
+
+            // 炼狱模式: 维持补给封锁 / 关闭时还原
+            LunaticMode.Tick();
 
             // 无敌: 每 0.2s 拉满血 (节流)
             if (GodModeEnabled != null && GodModeEnabled.Value && Time.unscaledTime >= godModeNextCheck)
@@ -1629,6 +1654,10 @@ namespace LostCastleDebug
                     berserkDmgDraft = GodSwordBerserkDamage != null ? GodSwordBerserkDamage.Value : 1.5f;
                     berserkSpdDraft = GodSwordBerserkSpeed != null ? GodSwordBerserkSpeed.Value : 0.3f;
                     frameDraft = TargetFrameRate != null ? TargetFrameRate.Value : 240;
+                    lunaticHpDraft = LunaticEnemyHp != null ? LunaticEnemyHp.Value : 3f;
+                    lunaticSpeedDraft = LunaticSpeedAdd != null ? LunaticSpeedAdd.Value : 0.4f;
+                    lunaticEnemyDmgDraft = LunaticEnemyDamage != null ? LunaticEnemyDamage.Value : 1.5f;
+                    lunaticPlayerDmgDraft = LunaticPlayerDamage != null ? LunaticPlayerDamage.Value : 0.7f;
                 }
             }
             GUILayout.BeginHorizontal();
@@ -1827,6 +1856,10 @@ namespace LostCastleDebug
         private float berserkDmgDraft = 1.5f;
         private float berserkSpdDraft = 0.3f;
         private float frameDraft = 240f;
+        private float lunaticHpDraft = 3f;
+        private float lunaticSpeedDraft = 0.4f;
+        private float lunaticEnemyDmgDraft = 1.5f;
+        private float lunaticPlayerDmgDraft = 0.7f;
         private int lastDrawnMasterTab = -1;
 
         private void SyncAttrFields()
@@ -1970,6 +2003,51 @@ namespace LostCastleDebug
                 GUILayout.Label("当前状态：" + (GodSwordBerserk.IsApplied ? "狂暴中" : "未持挑战者大剑"), labelStyle);
             }
             BossForceExitEnabled.Value = GUILayout.Toggle(BossForceExitEnabled.Value, "  Boss 卡关强制出口", tabStyle);
+
+            GUILayout.Space(8f);
+            GUILayout.Label("—— 炼狱模式 LUNATIC ——", headerStyle);
+            bool lunaticOn = GUILayout.Toggle(LunaticEnabled.Value, "  开启炼狱模式（敌人更强 · 补给全断）", tabStyle);
+            if (lunaticOn != LunaticEnabled.Value)
+            {
+                LunaticEnabled.Value = lunaticOn;
+                if (!lunaticOn)
+                {
+                    LunaticMode.Reset();
+                }
+                SingleLog.Log.LogInfo("[LUNATIC] " + (lunaticOn ? "ON" : "OFF"));
+            }
+            if (LunaticEnabled.Value)
+            {
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("敌人生命 x" + lunaticHpDraft.ToString("F1"), labelStyle, GUILayout.Width(130));
+                lunaticHpDraft = GUILayout.HorizontalSlider(lunaticHpDraft, 1f, 10f);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("敌人速度 +" + Mathf.RoundToInt(lunaticSpeedDraft * 100f) + "%", labelStyle, GUILayout.Width(130));
+                lunaticSpeedDraft = GUILayout.HorizontalSlider(lunaticSpeedDraft, 0f, 1f);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("敌人伤害 x" + lunaticEnemyDmgDraft.ToString("F2"), labelStyle, GUILayout.Width(130));
+                lunaticEnemyDmgDraft = GUILayout.HorizontalSlider(lunaticEnemyDmgDraft, 1f, 5f);
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("玩家伤害 x" + lunaticPlayerDmgDraft.ToString("F2"), labelStyle, GUILayout.Width(130));
+                lunaticPlayerDmgDraft = GUILayout.HorizontalSlider(lunaticPlayerDmgDraft, 0.2f, 2f);
+                GUILayout.EndHorizontal();
+                LunaticNoSupply.Value = GUILayout.Toggle(LunaticNoSupply.Value, "  完全关闭补给掉落", tabStyle);
+                if (GUILayout.Button("应用炼狱参数", tabStyle, GUILayout.Height(26)))
+                {
+                    LunaticEnemyHp.Value = Mathf.Round(lunaticHpDraft * 10f) / 10f;
+                    LunaticSpeedAdd.Value = Mathf.Round(lunaticSpeedDraft * 100f) / 100f;
+                    LunaticEnemyDamage.Value = Mathf.Round(lunaticEnemyDmgDraft * 100f) / 100f;
+                    LunaticPlayerDamage.Value = Mathf.Round(lunaticPlayerDmgDraft * 100f) / 100f;
+                    SingleLog.Log.LogInfo("[LUNATIC] params hp=x" + LunaticEnemyHp.Value
+                        + " speed=+" + LunaticSpeedAdd.Value
+                        + " enemyDmg=x" + LunaticEnemyDamage.Value
+                        + " playerDmg=x" + LunaticPlayerDamage.Value);
+                }
+                GUILayout.Label("生命/速度在敌人刷新时生效；伤害倍率即时生效；已存在的敌人需换关才会重新强化。", dimStyle);
+            }
 
             GUILayout.Space(6f);
             GUILayout.Label("—— 动作 ——", labelStyle);

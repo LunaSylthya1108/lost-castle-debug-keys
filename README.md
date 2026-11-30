@@ -15,6 +15,7 @@
 | **F9 属性刷满** | 读 | 选中物品后，生成满属性版本（仅对调试实例生效） |
 | **God Sword 连招** | ❌ 关 | `Control+Shift+J` 释放 4 段剑雨 + 8 次范围爆炸 |
 | **挑战者大剑狂暴** | ✅ 开 | 手持 God Sword 自动附加狂暴：伤害/移速/攻速提升 + 光环特效，换武器/死亡自动撤销 |
+| **炼狱模式** | ✅ 开 | 比噩梦更狠：敌人生命 ×3、速度 +40%、伤害 ×1.5，玩家伤害 ×0.7，补给掉落全断 |
 | **解锁帧率** | ✅ 开 | 关闭垂直同步 + 强制 `targetFrameRate`（默认 240，可在面板内调） |
 | **Force Creature Damage** | ❌ 关 | 强制扣血，开启后会补调 `MonsterDie/Creature.die` 走完整死亡流程 |
 | **无技能 CD** | ❌ 关 | 技能立即可释放 |
@@ -93,6 +94,12 @@ dist/LostCastleDebug.dll        编译产物
 | `Debug` | `ExitWayNearBosses` | `AI_Boss_EvilHunter_P2,AI_Boss_DemonLord_Final,AI_Boss_EvilEarl_P3` | 需要放置出口的 Boss 类名，逗号分隔 |
 | `Performance` | `UnlockFrameRate` | `true` | 关闭垂直同步并强制目标帧率 |
 | `Performance` | `TargetFrameRate` | `240` | 目标帧率（60~360） |
+| `Lunatic` | `Enabled` | `true` | 炼狱模式总开关 |
+| `Lunatic` | `EnemyHpMult` | `3` | 敌人最大生命倍率（刷新时生效） |
+| `Lunatic` | `EnemySpeedAdd` | `0.4` | 敌人移速/攻速加成（刷新时生效） |
+| `Lunatic` | `EnemyDamageMult` | `1.5` | 敌人对玩家伤害倍率（即时生效） |
+| `Lunatic` | `PlayerDamageMult` | `0.7` | 玩家造成伤害倍率（即时生效） |
+| `Lunatic` | `NoSupplyDrop` | `true` | 完全关闭补给掉落 |
 
 ---
 
