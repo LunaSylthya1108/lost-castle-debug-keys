@@ -87,6 +87,9 @@ namespace LostCastleDebug
         internal static ConfigEntry<int> ContractSpeedLevel;
         internal static ConfigEntry<int> ContractWeakLevel;
         internal static ConfigEntry<int> ContractCorrodeLevel;
+        internal static ConfigEntry<int> ContractArmorLevel;
+        internal static ConfigEntry<int> ContractRegenLevel;
+        internal static ConfigEntry<int> ContractFragileLevel;
         internal static ConfigEntry<bool> ContractNoSupplyUse;
         internal static ConfigEntry<bool> MaxStatOverrideEnabled;
         internal static ConfigEntry<bool> BossForceExitEnabled;
@@ -184,6 +187,9 @@ namespace LostCastleDebug
             ContractSpeedLevel = Config.Bind("Contracts", "SpeedLevel", 0, "疾行: 敌人速度额外 +15%/级");
             ContractWeakLevel = Config.Bind("Contracts", "WeakLevel", 0, "虚弱: 玩家伤害额外 -15%/级");
             ContractCorrodeLevel = Config.Bind("Contracts", "CorrodeLevel", 0, "腐蚀: 每秒损失 0.4% 最大生命/级");
+            ContractArmorLevel = Config.Bind("Contracts", "ArmorLevel", 0, "重甲: 敌人防御 +30%/级");
+            ContractRegenLevel = Config.Bind("Contracts", "RegenLevel", 0, "再生: 敌人每秒回复 0.5% 最大生命/级");
+            ContractFragileLevel = Config.Bind("Contracts", "FragileLevel", 0, "脆弱: 玩家受到伤害 +10%/级");
             ContractNoSupplyUse = Config.Bind("Contracts", "NoSupplyUse", false, "断粮: 无法使用补给品");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
                 "MaxStatTool 开启 (默认开启)");
@@ -1775,7 +1781,7 @@ namespace LostCastleDebug
             GUILayout.Label("Lv." + level, labelStyle, GUILayout.Width(46));
             if (GUILayout.Button("＋", tabStyle, GUILayout.Width(30), GUILayout.Height(22)))
             {
-                level = Mathf.Min(3, level + 1);
+                level = Mathf.Min(5, level + 1);
             }
             return level;
         }
@@ -2123,13 +2129,16 @@ namespace LostCastleDebug
                 ContractRow("疾行  敌速 +15%/Lv", ContractSpeedLevel);
                 ContractRow("虚弱  我伤 -15%/Lv", ContractWeakLevel);
                 ContractRow("腐蚀  每秒 -0.4% 最大生命/Lv", ContractCorrodeLevel);
+                ContractRow("重甲  敌防御 +30%/Lv", ContractArmorLevel);
+                ContractRow("再生  敌回血 0.5%最大生命/Lv", ContractRegenLevel);
+                ContractRow("脆弱  我承伤 +10%/Lv", ContractFragileLevel);
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("断粮  无法使用补给品", dimStyle, GUILayout.Width(230));
                 GUILayout.FlexibleSpace();
                 ContractNoSupplyUse.Value = GUILayout.Toggle(ContractNoSupplyUse.Value, " 开启", tabStyle, GUILayout.Width(80));
                 GUILayout.EndHorizontal();
                 GUILayout.BeginHorizontal();
-                GUILayout.Label("总风险等级：" + LunaticMode.RiskPoints + " / 17", labelStyle);
+                GUILayout.Label("总风险等级：" + LunaticMode.RiskPoints + " / " + LunaticMode.MaxRisk, labelStyle);
                 GUILayout.FlexibleSpace();
                 if (GUILayout.Button("重置合约", tabStyle, GUILayout.Width(100), GUILayout.Height(24)))
                 {
@@ -2138,6 +2147,9 @@ namespace LostCastleDebug
                     ContractSpeedLevel.Value = 0;
                     ContractWeakLevel.Value = 0;
                     ContractCorrodeLevel.Value = 0;
+                    ContractArmorLevel.Value = 0;
+                    ContractRegenLevel.Value = 0;
+                    ContractFragileLevel.Value = 0;
                     ContractNoSupplyUse.Value = false;
                     SingleLog.Log.LogInfo("[LUNATIC] contracts reset");
                 }

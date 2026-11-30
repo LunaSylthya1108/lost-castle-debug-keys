@@ -63,6 +63,18 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractCorrodeLevel); }
         }
+        internal static int ArmorLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractArmorLevel); }
+        }
+        internal static int RegenLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractRegenLevel); }
+        }
+        internal static int FragileLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractFragileLevel); }
+        }
         internal static bool NoSupplyUse
         {
             get { return Enabled && DebugPlugin.ContractNoSupplyUse != null && DebugPlugin.ContractNoSupplyUse.Value; }
@@ -71,15 +83,17 @@ namespace LostCastleDebug
         {
             get
             {
-                int n = HpLevel + AtkLevel + SpeedLevel + WeakLevel + CorrodeLevel;
+                int n = HpLevel + AtkLevel + SpeedLevel + WeakLevel + CorrodeLevel
+                    + ArmorLevel + RegenLevel + FragileLevel;
                 if (NoSupplyUse) n += 2;
                 return n;
             }
         }
+        internal const int MaxRisk = 42;
 
         private static int ClampLevel(BepInEx.Configuration.ConfigEntry<int> entry)
         {
-            return entry != null ? Mathf.Clamp(entry.Value, 0, 3) : 0;
+            return entry != null ? Mathf.Clamp(entry.Value, 0, 5) : 0;
         }
 
         /// <summary>合约叠加后的最终倍率。</summary>
@@ -99,6 +113,14 @@ namespace LostCastleDebug
         {
             get { return Mathf.Max(0.05f, PlayerDamageMult * (1f - 0.15f * WeakLevel)); }
         }
+        internal static float FinalEnemyArmorMult
+        {
+            get { return 1f + 0.3f * ArmorLevel; }
+        }
+        internal static float FinalPlayerTakenMult
+        {
+            get { return 1f + 0.1f * FragileLevel; }
+        }
 
         /// <summary>每帧调用：维持补给掉落覆盖状态，配置关闭时还原。</summary>
         internal static void Tick()
@@ -117,6 +139,7 @@ namespace LostCastleDebug
                 RestoreSupply();
             }
             ApplyCorrosion();
+            ApplyMonsterRegen();
         }
 
         /// <summary>立即执行一次（NPC 开关触发时用）。</summary>
@@ -169,6 +192,40 @@ namespace LostCastleDebug
             }
         }
 
+        /// <summary>再生合约：所有存活敌人每秒回复一定比例最大生命。</summary>
+        private static void ApplyMonsterRegen()
+        {
+            int lv = RegenLevel;
+            if (!Enabled || lv <= 0)
+            {
+                return;
+            }
+            try
+            {
+                Monster[] monsters = UnityEngine.Object.FindObjectsOfType<Monster>();
+                float pct = 0.005f * lv;
+                for (int i = 0; i < monsters.Length; i++)
+                {
+                    Monster m = monsters[i];
+                    if (m == null || !m.IsAlive)
+                    {
+                        continue;
+                    }
+                    var pi = m.propertiesInspector;
+                    if (pi == null || pi.CurrentHp >= pi.maxHp)
+                    {
+                        continue;
+                    }
+                    int add = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * pct));
+                    pi.CurrentHp = Mathf.Min(pi.maxHp, pi.CurrentHp + add);
+                }
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] regen failed: " + ex.Message);
+            }
+        }
+
         /// <summary>开关关闭时调用，保证补给概率还原。</summary>
         internal static void Reset()
         {
@@ -200,6 +257,11 @@ namespace LostCastleDebug
                     m.moveSpeed_factor *= (1f + add);
                     m.multiplyAnimSpeedFactor(1f + add);
                 }
+                float armor = FinalEnemyArmorMult;
+                if (armor > 1f)
+                {
+                    pi.defence = Mathf.Max(0, Mathf.RoundToInt(pi.defence * armor));
+                }
             }
             catch (Exception ex)
             {
@@ -229,7 +291,7 @@ namespace LostCastleDebug
                     {
                         return;
                     }
-                    float m = FinalEnemyDamageMult;
+                    float m = FinalEnemyDamageMult * FinalPlayerTakenMult;
                     info.origin_damage = Mathf.Max(1, Mathf.RoundToInt(info.origin_damage * m));
                 }
                 else if (heroAtk != null)
