@@ -23,6 +23,8 @@ namespace LostCastleDebug
         private static float burdenFactor = 1f;
         private static float timeRemaining;
         private static int timeLimitCachedLevel = -1;
+        private static int timePenaltyHp;
+        private static int pendingRoomHeal;
         private static readonly System.Collections.Generic.HashSet<int> eliteApplied =
             new System.Collections.Generic.HashSet<int>();
         private static readonly System.Collections.Generic.HashSet<int> exploded =
@@ -114,23 +116,17 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractBarrenLevel); }
         }
-        internal static bool NoSupplyUse
-        {
-            get { return Enabled && DebugPlugin.ContractNoSupplyUse != null && DebugPlugin.ContractNoSupplyUse.Value; }
-        }
         internal static int RiskPoints
         {
             get
             {
-                int n = HpLevel + AtkLevel + SpeedLevel + WeakLevel + CorrodeLevel
+                return HpLevel + AtkLevel + SpeedLevel + WeakLevel + CorrodeLevel
                     + ArmorLevel + RegenLevel + FragileLevel
                     + FrenzyLevel + TimeLimitLevel + EliteLevel + BurdenLevel
                     + ReflectLevel + SuicideLevel + BarrenLevel;
-                if (NoSupplyUse) n += 2;
-                return n;
             }
         }
-        internal const int MaxRisk = 75;
+        internal const int MaxRisk = 73;
 
         /// <summary>按总风险折算的合约评级（仅展示）。</summary>
         internal static string RiskRating
@@ -207,6 +203,7 @@ namespace LostCastleDebug
             ApplyMonsterRegen();
             ApplyBurden();
             TickTimeLimit();
+            ApplyPendingRoomHeal();
         }
 
         /// <summary>立即执行一次（NPC 开关触发时用）。</summary>
@@ -246,7 +243,7 @@ namespace LostCastleDebug
                 {
                     return;
                 }
-                int dmg = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * 0.004f * lv));
+                int dmg = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * 0.001f * lv));
                 if (hp - dmg < 1)
                 {
                     dmg = hp - 1;
@@ -302,16 +299,53 @@ namespace LostCastleDebug
             eliteApplied.Clear();
             timeRemaining = 0f;
             timeLimitCachedLevel = -1;
+            timePenaltyHp = 0;
+            pendingRoomHeal = 0;
             nextSupplyCheck = 0f;
         }
 
-        /// <summary>换关时重置限时与一次性状态。</summary>
+        /// <summary>换关时重置限时与一次性状态；时限扣掉的血量留到下一个房间恢复。</summary>
         internal static void OnSceneChanged()
         {
+            if (timePenaltyHp > 0)
+            {
+                pendingRoomHeal += timePenaltyHp;
+                timePenaltyHp = 0;
+            }
             exploded.Clear();
             eliteApplied.Clear();
             timeRemaining = 0f;
             timeLimitCachedLevel = -1;
+        }
+
+        /// <summary>进入下一个房间后，把上个房间因超时损失的生命补回（不超过上限）。</summary>
+        private static void ApplyPendingRoomHeal()
+        {
+            if (pendingRoomHeal <= 0)
+            {
+                return;
+            }
+            Hero h = GetHero();
+            if (h == null || !h.IsAlive)
+            {
+                return;
+            }
+            try
+            {
+                var pi = h.propertiesInspector;
+                if (pi == null)
+                {
+                    return;
+                }
+                int hp = Mathf.Min(pi.maxHp, pi.CurrentHp + pendingRoomHeal);
+                pi.CurrentHp = hp;
+                SingleLog.Log.LogInfo("[LUNATIC] room transition heal +" + pendingRoomHeal + " -> hp=" + hp);
+                pendingRoomHeal = 0;
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] room heal failed: " + ex.Message);
+            }
         }
 
         internal static float TimeRemaining
@@ -424,6 +458,7 @@ namespace LostCastleDebug
                     dmg = hp - 1;
                 }
                 pi.CurrentHp = hp - dmg;
+                timePenaltyHp += dmg;
             }
             catch (Exception ex)
             {

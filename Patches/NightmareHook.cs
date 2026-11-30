@@ -28,14 +28,4 @@ namespace LostCastleDebug
             }
         }
     }
-
-    /// <summary>断粮合约：禁止使用补给品。</summary>
-    [HarmonyPatch(typeof(Supply), "UseItem")]
-    internal static class NoSupplyUsePatch
-    {
-        private static bool Prefix()
-        {
-            return !LunaticMode.NoSupplyUse;
-        }
-    }
 }

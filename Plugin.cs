@@ -98,7 +98,6 @@ namespace LostCastleDebug
         internal static ConfigEntry<int> ContractReflectLevel;
         internal static ConfigEntry<int> ContractSuicideLevel;
         internal static ConfigEntry<int> ContractBarrenLevel;
-        internal static ConfigEntry<bool> ContractNoSupplyUse;
         internal static ConfigEntry<bool> MaxStatOverrideEnabled;
         internal static ConfigEntry<bool> BossForceExitEnabled;
         internal static ConfigEntry<float> BossExitOffsetX;
@@ -215,7 +214,7 @@ namespace LostCastleDebug
             ContractAtkLevel = Config.Bind("Contracts", "AtkLevel", 0, "火力压制: 敌人伤害额外 +30%/级");
             ContractSpeedLevel = Config.Bind("Contracts", "SpeedLevel", 0, "疾行: 敌人速度额外 +15%/级");
             ContractWeakLevel = Config.Bind("Contracts", "WeakLevel", 0, "虚弱: 玩家伤害额外 -15%/级");
-            ContractCorrodeLevel = Config.Bind("Contracts", "CorrodeLevel", 0, "腐蚀: 每秒损失 0.4% 最大生命/级");
+            ContractCorrodeLevel = Config.Bind("Contracts", "CorrodeLevel", 0, "腐蚀: 每秒损失 0.1% 最大生命/级");
             ContractArmorLevel = Config.Bind("Contracts", "ArmorLevel", 0, "重甲: 敌人防御 +30%/级");
             ContractRegenLevel = Config.Bind("Contracts", "RegenLevel", 0, "再生: 敌人每秒回复 0.5% 最大生命/级");
             ContractFragileLevel = Config.Bind("Contracts", "FragileLevel", 0, "脆弱: 玩家受到伤害 +10%/级");
@@ -226,7 +225,6 @@ namespace LostCastleDebug
             ContractReflectLevel = Config.Bind("Contracts", "ReflectLevel", 0, "荆棘: 我方攻击时受到 3%/级 反伤");
             ContractSuicideLevel = Config.Bind("Contracts", "SuicideLevel", 0, "自爆: 敌人死亡时对 3 格内英雄造成 4%/级 最大生命伤害");
             ContractBarrenLevel = Config.Bind("Contracts", "BarrenLevel", 0, "资源枯竭: 金币/装备掉落 -12%/级");
-            ContractNoSupplyUse = Config.Bind("Contracts", "NoSupplyUse", false, "断粮: 无法使用补给品");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
                 "MaxStatTool 开启 (默认开启)");
             BossForceExitEnabled = Config.Bind("Cheats", "BossForceExit", true,
@@ -1838,12 +1836,12 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#02", Name = "源石环境：侵蚀", Effect = "敌人伤害 +30%/级", Entry = ContractAtkLevel, Max = 5 },
                     new ContractDef { Id = "#03", Name = "源石环境：刺激", Effect = "敌人速度 +15%/级", Entry = ContractSpeedLevel, Max = 5 },
                     new ContractDef { Id = "#04", Name = "战术限制：火力管制", Effect = "玩家伤害 -15%/级", Entry = ContractWeakLevel, Max = 5 },
-                    new ContractDef { Id = "#05", Name = "源石环境：腐化", Effect = "每秒 -0.4% 最大生命/级", Entry = ContractCorrodeLevel, Max = 5 },
+                    new ContractDef { Id = "#05", Name = "源石环境：腐化", Effect = "每秒 -0.1% 最大生命/级", Entry = ContractCorrodeLevel, Max = 5 },
                     new ContractDef { Id = "#06", Name = "协同：重装甲", Effect = "敌人防御 +30%/级", Entry = ContractArmorLevel, Max = 5 },
                     new ContractDef { Id = "#07", Name = "源石环境：再生", Effect = "敌人回血 0.5%/级", Entry = ContractRegenLevel, Max = 5 },
                     new ContractDef { Id = "#08", Name = "战术限制：无防护", Effect = "玩家承伤 +10%/级", Entry = ContractFragileLevel, Max = 5 },
                     new ContractDef { Id = "#09", Name = "协同：狂乱", Effect = "敌人残血伤害 +50%/级", Entry = ContractFrenzyLevel, Max = 5 },
-                    new ContractDef { Id = "#10", Name = "战术限制：时限", Effect = "5/4/3 分钟，超时 -1% 生命/秒", Entry = ContractTimeLimitLevel, Max = 3 },
+                    new ContractDef { Id = "#10", Name = "战术限制：时限", Effect = "5/4/3 分钟，超时 -1% 生命/秒（换房恢复）", Entry = ContractTimeLimitLevel, Max = 3 },
                     new ContractDef { Id = "#11", Name = "协同：精英化", Effect = "8%/级 概率精英", Entry = ContractEliteLevel, Max = 5 },
                     new ContractDef { Id = "#12", Name = "战术限制：负重", Effect = "我方移速/攻速 -8%/级", Entry = ContractBurdenLevel, Max = 5 },
                     new ContractDef { Id = "#13", Name = "源石环境：荆棘", Effect = "攻击反噬 3%/级", Entry = ContractReflectLevel, Max = 5 },
@@ -1864,10 +1862,6 @@ namespace LostCastleDebug
                 {
                     n++;
                 }
-            }
-            if (ContractNoSupplyUse != null && ContractNoSupplyUse.Value)
-            {
-                n++;
             }
             return n;
         }
@@ -1989,7 +1983,7 @@ namespace LostCastleDebug
                 {
                     int sec = Mathf.CeilToInt(LunaticMode.TimeRemaining);
                     GUILayout.Label("时限剩余：" + (sec / 60) + ":" + (sec % 60).ToString("D2")
-                        + "（超时后每秒 -1% 最大生命）", dimStyle);
+                        + "（超时后每秒 -1% 最大生命，进入下一个房间恢复）", dimStyle);
                 }
             }
 
@@ -2013,15 +2007,6 @@ namespace LostCastleDebug
             GUILayout.EndVertical();
             GUILayout.EndHorizontal();
             GUILayout.EndScrollView();
-
-            GUILayout.BeginHorizontal(cardStyle);
-            GUILayout.Label("#16", dimStyle, GUILayout.Width(36));
-            GUILayout.Label("环境：补给中断", cardTitleStyle, GUILayout.Width(150));
-            GUILayout.Label("无法使用补给品（2 风险）", dimStyle);
-            GUILayout.FlexibleSpace();
-            ContractNoSupplyUse.Value = GUILayout.Toggle(ContractNoSupplyUse.Value, " 开启",
-                tabStyle, GUILayout.Width(80));
-            GUILayout.EndHorizontal();
 
             GUILayout.Space(4f);
             GUILayout.Label("—— 已选词条总览（实时刷新） ——", headerStyle);
@@ -2048,16 +2033,6 @@ namespace LostCastleDebug
                 GUILayout.Label(d.Effect, dimStyle);
                 GUILayout.EndHorizontal();
             }
-            if (ContractNoSupplyUse != null && ContractNoSupplyUse.Value)
-            {
-                any = true;
-                GUILayout.BeginHorizontal();
-                GUILayout.Label("#16", dimStyle, GUILayout.Width(40));
-                GUILayout.Label("环境：补给中断", labelStyle, GUILayout.Width(190));
-                GUILayout.Label("已开启", labelStyle, GUILayout.Width(80));
-                GUILayout.Label("无法使用补给品", dimStyle);
-                GUILayout.EndHorizontal();
-            }
             if (!any)
             {
                 GUILayout.Label("尚未选择任何词条，点击上方卡片上的 ＋ 添加。", dimStyle);
@@ -2075,7 +2050,6 @@ namespace LostCastleDebug
                         resetDefs[i].Entry.Value = 0;
                     }
                 }
-                ContractNoSupplyUse.Value = false;
                 SingleLog.Log.LogInfo("[LUNATIC] contracts reset");
             }
             GUILayout.FlexibleSpace();
