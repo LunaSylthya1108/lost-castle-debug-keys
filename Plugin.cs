@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.5.4")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.5.5")]
     public class DebugPlugin : BaseUnityPlugin
     {
         private TestThings attached;
@@ -1798,6 +1798,7 @@ namespace LostCastleDebug
 
         private static ActionInfo holySkill;
         private static ActionInfo justiceSkill;
+        private static ActionInfo explosionSkill;
         private static bool skillsResolved;
 
         internal static bool IsGodSword(HeroBase hero)
@@ -1839,6 +1840,7 @@ namespace LostCastleDebug
                 ResolveSkills();
                 yield return PlayStage(hero, animator, holySkill, original, 2);
                 yield return PlayStage(hero, animator, justiceSkill, original, 3);
+                yield return PlayStage(hero, animator, explosionSkill, original, 4);
             }
             finally
             {
@@ -1955,7 +1957,59 @@ namespace LostCastleDebug
             skillsResolved = true;
             holySkill = LoadSkill("holy sword", "Holy Sword");
             justiceSkill = LoadSkill("sword of justice", "Sword Of Justice");
-            Log.LogInfo("[COMBO] holy=" + Describe(holySkill) + " justice=" + Describe(justiceSkill));
+            explosionSkill = FindSkillByDisplayName("魔爆");
+            Log.LogInfo("[COMBO] holy=" + Describe(holySkill) + " justice=" + Describe(justiceSkill)
+                + " explode=" + Describe(explosionSkill));
+        }
+
+        private static ActionInfo FindSkillByDisplayName(string displayName)
+        {
+            ActionMgr mgr = UnityEngine.Object.FindObjectOfType<ActionMgr>();
+            if (mgr == null)
+            {
+                return null;
+            }
+            Array categories = Enum.GetValues(typeof(Equipment.EquipCategory));
+            for (int c = 0; c < categories.Length; c++)
+            {
+                List<ActionInfo> list;
+                try
+                {
+                    list = mgr.GetSkillListByType((Equipment.EquipCategory)categories.GetValue(c));
+                }
+                catch (System.Exception)
+                {
+                    continue;
+                }
+                if (list == null)
+                {
+                    continue;
+                }
+                for (int i = 0; i < list.Count; i++)
+                {
+                    ActionInfo s = list[i];
+                    if (s == null || s.anim_clip == null)
+                    {
+                        continue;
+                    }
+                    string name;
+                    try
+                    {
+                        name = s.GetSkillName;
+                    }
+                    catch (System.Exception)
+                    {
+                        continue;
+                    }
+                    if (!string.IsNullOrEmpty(name) && name.IndexOf(displayName, System.StringComparison.Ordinal) >= 0)
+                    {
+                        KeepAlive.Add(s);
+                        return s;
+                    }
+                }
+            }
+            Log.LogWarning("[COMBO] skill not found: " + displayName);
+            return null;
         }
 
         private static string Describe(ActionInfo skill)
