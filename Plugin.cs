@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.0")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.1")]
     public class DebugPlugin : BaseUnityPlugin
     {
         private TestThings attached;
@@ -1985,7 +1985,7 @@ namespace LostCastleDebug
                 token.sync_view_id = hero.photonView.ViewID;
                 token.sync_seed = UnityEngine.Random.Range(-100000000, 100000000);
                 token.OwnerType = Creature.CreatureType.Player;
-                token.TeamType = src != null ? src.attacker_team_type : Creature.TeamType.Team_1;
+                token.TeamType = hero.MyTeamType;
                 GameObject go = PunGameLobbyCtrl.InstantiateMasterObject(prefab.name,
                     hero.transform.position, Quaternion.identity, 0, token.data);
                 if (go == null)
@@ -1994,13 +1994,39 @@ namespace LostCastleDebug
                     return false;
                 }
                 go.name = go.name.Replace("(Clone)", "");
-                Log.LogInfo("[AURA] spawned=" + prefab.name + " team=" + token.TeamType);
+                NeutralizeAuraSelfDamage(go, hero);
+                Log.LogInfo("[AURA] spawned=" + prefab.name + " team=" + token.TeamType
+                    + " heroTeam=" + hero.MyTeamType
+                    + " srcTeam=" + (src != null ? src.attacker_team_type : Creature.TeamType.Team_1));
                 return true;
             }
             catch (System.Exception ex)
             {
                 Log.LogWarning("[AURA] failed: " + ex);
                 return false;
+            }
+        }
+
+        private static void NeutralizeAuraSelfDamage(GameObject go, HeroBase hero)
+        {
+            try
+            {
+                Transform own = go.transform.Find("noumenon/damageObject");
+                if (own == null)
+                {
+                    return;
+                }
+                DamageInfo info = own.GetComponent<DamageInfo>();
+                if (info != null)
+                {
+                    info.damage = 0;
+                }
+                own.gameObject.SetActive(false);
+                Log.LogInfo("[AURA] aura self damageObject disabled");
+            }
+            catch (System.Exception ex)
+            {
+                Log.LogWarning("[AURA] neutralize failed: " + ex.Message);
             }
         }
 
