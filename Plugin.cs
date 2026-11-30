@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.5.6")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.6.0")]
     public class DebugPlugin : BaseUnityPlugin
     {
         private TestThings attached;
@@ -2274,15 +2274,23 @@ namespace LostCastleDebug
                 }
                 int dir = hero.getDir() >= 0 ? 1 : -1;
                 Vector3 p = hero.transform.position;
-                Vector3[] pts = new Vector3[6];
-                pts[0] = p + new Vector3(2f * dir, 0f, 0f);
-                pts[1] = p + new Vector3(0.8f * dir, 0.5f, 0f);
-                pts[2] = p + new Vector3(0.8f * dir, -0.5f, 0f);
-                pts[3] = p + new Vector3(-0.8f * dir, 0.5f, 0f);
-                pts[4] = p + new Vector3(-0.8f * dir, -0.5f, 0f);
-                pts[5] = p + new Vector3(-2f * dir, 0f, 0f);
+                List<Vector3> pts = new List<Vector3>();
+                pts.Add(p);
+                const int outer = 16;
+                const float ringRadius = 4f;
+                for (int i = 0; i < outer; i++)
+                {
+                    float ang = (float)i / outer * Mathf.PI * 2f;
+                    pts.Add(p + new Vector3(Mathf.Cos(ang) * ringRadius, Mathf.Sin(ang) * ringRadius * 0.55f, 0f));
+                }
+                const int inner = 8;
+                for (int i = 0; i < inner; i++)
+                {
+                    float ang = ((float)i / inner + 0.0625f) * Mathf.PI * 2f;
+                    pts.Add(p + new Vector3(Mathf.Cos(ang) * 2f, Mathf.Sin(ang) * 2f * 0.55f, 0f));
+                }
                 int spawned = 0;
-                for (int i = 0; i < pts.Length; i++)
+                for (int i = 0; i < pts.Count; i++)
                 {
                     GameObject go = dd.effectsMgr.getEffectByName(eff);
                     if (go == null)
@@ -2290,13 +2298,35 @@ namespace LostCastleDebug
                         continue;
                     }
                     go.transform.position = pts[i];
+                    NeutralizeDamage(go);
                     spawned++;
                 }
-                Log.LogInfo("[BOOM] eff=" + eff + " spawned=" + spawned);
+                Log.LogInfo("[BOOM] eff=" + eff + " spawned=" + spawned + " radius=" + ringRadius);
             }
             catch (System.Exception ex)
             {
                 Log.LogWarning("[BOOM] failed: " + ex.Message);
+            }
+        }
+
+        private static void NeutralizeDamage(GameObject go)
+        {
+            try
+            {
+                DamageInfo[] list = go.GetComponentsInChildren<DamageInfo>(true);
+                for (int i = 0; i < list.Length; i++)
+                {
+                    if (list[i] == null)
+                    {
+                        continue;
+                    }
+                    list[i].damage = 0;
+                    list[i].gameObject.SetActive(false);
+                }
+            }
+            catch (System.Exception ex)
+            {
+                Log.LogWarning("[BOOM] neutralize failed: " + ex.Message);
             }
         }
 
