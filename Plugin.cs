@@ -179,7 +179,7 @@ namespace LostCastleDebug
         {
             // BepInEx config
             ForceDamageEnabled = Config.Bind("Cheats", "ForceDamage", false,
-                "ForceCreatureDamage 开启 (会绕过死亡流程, 可能导致 Boss 卡关)");
+                "ForceCreatureDamage 开启 (生命最低扣到最大生命的 40%)");
             NoSkillCdEnabled = Config.Bind("Cheats", "NoSkillCd", false,
                 "无技能冷却 (默认关闭)");
             ArmorSpeedEnabled = Config.Bind("Cheats", "ArmorSpeedPatch", false,
@@ -2329,7 +2329,7 @@ namespace LostCastleDebug
             GodModeEnabled.Value = GUILayout.Toggle(GodModeEnabled.Value, "  无敌模式（强制满血）", tabStyle);
             AutoHealEnabled.Value = GUILayout.Toggle(AutoHealEnabled.Value, "  自动回血（每 0.5s 回满）", tabStyle);
             MaxStatOverrideEnabled.Value = GUILayout.Toggle(MaxStatOverrideEnabled.Value, "  MaxStat 属性拉满", tabStyle);
-            ForceDamageEnabled.Value = GUILayout.Toggle(ForceDamageEnabled.Value, "  ForceDamage 强制扣血（可能卡 Boss 结算）", tabStyle);
+            ForceDamageEnabled.Value = GUILayout.Toggle(ForceDamageEnabled.Value, "  ForceDamage 强制扣血（生命不低于 40%）", tabStyle);
             NoSkillCdEnabled.Value = GUILayout.Toggle(NoSkillCdEnabled.Value, "  无技能冷却", tabStyle);
             ArmorSpeedEnabled.Value = GUILayout.Toggle(ArmorSpeedEnabled.Value, "  护甲移速补丁", tabStyle);
             GodSwordComboEnabled.Value = GUILayout.Toggle(GodSwordComboEnabled.Value, "  God Sword 三连技", tabStyle);

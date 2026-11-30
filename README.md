@@ -19,7 +19,7 @@
 | **噩梦 NPC 联动** | ✅ 开 | 在噩梦祭坛/NPC 选择噩梦时自动开启炼狱模式 |
 | **危机合约** | ✅ 可调 | 15 条可叠加词条（0~5 级，时限 0~3），总风险 73，独立合约界面 |
 | **解锁帧率** | ✅ 开 | 关闭垂直同步 + 强制 `targetFrameRate`（默认 240，可在面板内调） |
-| **Force Creature Damage** | ❌ 关 | 强制扣血，开启后会补调 `MonsterDie/Creature.die` 走完整死亡流程 |
+| **Force Creature Damage** | ❌ 关 | 强制扣血，最多扣到最大生命的 40%，不会绕过死亡流程 |
 | **无技能 CD** | ❌ 关 | 技能立即可释放 |
 | **护甲移速加成** | ❌ 关 | Config 里 `MoveSpeedOverride=-1f` 关闭，设正数启用 |
 | **Boss Force Exit** | ✅ 开 | 多阶段 Boss 卡关时在倒地处放置出口 |
@@ -82,7 +82,7 @@ dist/LostCastleDebug.dll        编译产物
 
 | Section | Key | 默认 | 说明 |
 | --- | --- | --- | --- |
-| `Debug` | `ForceDamage` | `false` | 强制扣血（连招内调用），开启后补走死亡流程 |
+| `Debug` | `ForceDamage` | `false` | 强制扣血（连招内调用），生命最低保留最大生命的 40% |
 | `Debug` | `NoSkillCd` | `false` | 技能无冷却 |
 | `Debug` | `ArmorSpeed` | `false` | 强制护甲移速（UI 显示层） |
 | `Debug` | `ArmorMoveSpeedOverride` | `-1.0` | 实际 MoveSpeed，-1 关闭，建议 `5.0` |
