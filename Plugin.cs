@@ -3,8 +3,8 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
-using BepInEx.Configuration;
 using BepInEx.Logging;
+using BepInEx.Configuration;
 using HarmonyLib;
 using Teran;
 using UnityEngine;
@@ -12,13 +12,13 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
-    // P3-12: 统一日志入口. 所有类用 SingleLog.LogInfo/Warning/Error, 不再各自 CreateLogSource.
+    // P3-12: 统一日志入口
     internal static class SingleLog
     {
         internal static ManualLogSource Log = Logger.CreateLogSource("LostCastleDebug");
     }
 
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.3")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.4")]
     public class DebugPlugin : BaseUnityPlugin
     {
         private TestThings attached;
@@ -41,7 +41,6 @@ namespace LostCastleDebug
         private string search = "";
         private Vector2 scroll;
         private Rect windowRect = new Rect(80f, 50f, 760f, 620f);
-        private readonly HashSet<string> grantingItems = new HashSet<string>();  // P1-7
         private bool granting;
         private string grantProgress = "";
         private bool maxStatApplied;
@@ -111,7 +110,7 @@ namespace LostCastleDebug
             {
                 SetBrowser(false);
             }
-            // P0-3: 清静态状态, 防止换关后污染
+            // P0-3: 清静态缓存, 防止换关后污染
             MaxStatTool.ResetCache();
             GodSwordCombo.ResetCache();
             EquipOptimizer.ResetLogged();
@@ -213,7 +212,7 @@ namespace LostCastleDebug
         private void TryApplyMaxStats()
         {
             // P3-13: Config 开关, 默认开启
-            if (MaxStatOverrideEnabled == null || !MaxStatOverrideEnabled.Value)
+            if (DebugPlugin.MaxStatOverrideEnabled == null || !DebugPlugin.MaxStatOverrideEnabled.Value)
             {
                 return;
             }
@@ -609,9 +608,11 @@ namespace LostCastleDebug
             }
         }
 
-        // P1-7: 单项防重入
+        private readonly HashSet<string> grantingItems = new HashSet<string>();
+
         private void GrantPassive(Hero hero, string itemName)
         {
+            // P1-7: 单项防重入, 浏览器连点不会重复
             if (!grantingItems.Add(itemName))
             {
                 Logger.LogWarning("already granting: " + itemName);
@@ -795,6 +796,7 @@ namespace LostCastleDebug
             try
             {
                 uiFont = Font.CreateDynamicFontFromOSFont(fontNames, 15);
+                // 验证字体真的被解析, 否则退到系统里第一个含 CJK 字形的字体
                 if (uiFont == null || !FontHasCJK(uiFont))
                 {
                     string[] allFonts = Font.GetOSInstalledFontNames();
@@ -843,6 +845,8 @@ namespace LostCastleDebug
             try
             {
                 if (f == null || f.fontNames == null || f.fontNames.Length == 0) return false;
+                // CreateDynamicFontFromOSFont 返回的字体如果不支持 CJK, fontNames 里不会有任何中文名
+                // 这里用 heuristic: fontNames 里出现了 "CJK"/"Han"/"YaHei"/"Hei" 就算过
                 for (int i = 0; i < f.fontNames.Length; i++)
                 {
                     string n = f.fontNames[i];
@@ -998,4 +1002,5 @@ namespace LostCastleDebug
             Spawn(dd, hero, itemName, kind, -1, CurrentEntries().Count);
         }
     }
+
 }

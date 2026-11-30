@@ -12,6 +12,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
+
     internal static class MaxStatTool
     {
         private static readonly Equipment.EquipAttributeType[] AllTypes =
@@ -520,4 +521,5 @@ namespace LostCastleDebug
             return old.Substring(start, System.Math.Min(end - start + 1, old.Length - start));
         }
     }
+
 }

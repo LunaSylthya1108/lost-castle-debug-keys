@@ -12,6 +12,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
+
     internal static class BossTools
     {
         private static MethodInfo monsterDieMethod;
@@ -105,4 +106,5 @@ namespace LostCastleDebug
             }
         }
     }
+
 }

@@ -12,6 +12,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
+
     [HarmonyPatch(typeof(TestThings), "CleanScene")]
     [HarmonyPatch(typeof(TestThings), "CleanScene")]
     internal static class CleanSceneBossPatch
@@ -21,6 +22,8 @@ namespace LostCastleDebug
             return !BossTools.KillAllProperly();
         }
     }
+
+
 
     [HarmonyPatch(typeof(HeroBase), "GetArmorSpeed")]
     [HarmonyPatch(typeof(HeroBase), "GetArmorSpeed")]
@@ -35,6 +38,8 @@ namespace LostCastleDebug
         }
     }
 
+
+
     [HarmonyPatch(typeof(HeroBase), "ResetHardValueByArmor")]
     [HarmonyPatch(typeof(HeroBase), "ResetHardValueByArmor")]
     internal static class ArmorMoveSpeedPatch
@@ -47,6 +52,8 @@ namespace LostCastleDebug
             __instance.MoveSpeed = DebugPlugin.ArmorMoveSpeedOverride.Value;
         }
     }
+
+
 
     [HarmonyPatch(typeof(ActionInfo), "UsedSkill")]
     [HarmonyPatch(typeof(ActionInfo), "UsedSkill")]
@@ -74,6 +81,8 @@ namespace LostCastleDebug
 
     }
 
+
+
     [HarmonyPatch(typeof(HeroBase), "UseSkill")]
     [HarmonyPatch(typeof(HeroBase), "UseSkill")]
     internal static class GodSwordComboPatch
@@ -93,6 +102,8 @@ namespace LostCastleDebug
         }
     }
 
+
+
     internal static class MonsterDieTracePatch
     {
         
@@ -103,6 +114,8 @@ namespace LostCastleDebug
                 + " dead=" + __instance.isHadDead);
         }
     }
+
+
 
     [HarmonyPatch(typeof(Monster), "die")]
     [HarmonyPatch(typeof(Monster), "die")]
@@ -115,6 +128,8 @@ namespace LostCastleDebug
         }
     }
 
+
+
     [HarmonyPatch(typeof(BossAI), "BossDie")]
     [HarmonyPatch(typeof(BossAI), "BossDie")]
     internal static class BossDieTracePatch
@@ -126,6 +141,8 @@ namespace LostCastleDebug
         }
     }
 
+
+
     [HarmonyPatch(typeof(BossKilledSub), "BossKilled")]
     [HarmonyPatch(typeof(BossKilledSub), "BossKilled")]
     internal static class BossKilledTracePatch
@@ -136,6 +153,8 @@ namespace LostCastleDebug
                 + (m == null ? "null" : m.name));
         }
     }
+
+
 
     [HarmonyPatch(typeof(BossStageCtrl), "Update")]
     [HarmonyPatch(typeof(BossStageCtrl), "Update")]
@@ -498,4 +517,5 @@ namespace LostCastleDebug
             }
         }
     }
+
 }

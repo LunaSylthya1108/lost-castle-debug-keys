@@ -3,6 +3,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using BepInEx;
+using BepInEx.Logging;
 using BepInEx.Configuration;
 using HarmonyLib;
 using Teran;
@@ -11,6 +12,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
+
     internal sealed class ItemEntry
     {
         internal readonly string Name;
@@ -22,4 +24,5 @@ namespace LostCastleDebug
             Label = label;
         }
     }
+
 }

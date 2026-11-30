@@ -12,6 +12,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
+
     internal sealed class EquipOptimizer : MonoBehaviour
     {
         
@@ -211,4 +212,5 @@ namespace LostCastleDebug
             SingleLog.Log.LogInfo(text);
         }
     }
+
 }
