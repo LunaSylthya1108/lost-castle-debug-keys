@@ -2,8 +2,6 @@
 
 修复《Lost Castle（失落城堡）》中**击杀 Boss 后不出死亡动画、无法结算、卡在关卡里无法进入出口**的 bug。
 
-仅包含击杀与结算逻辑的修复，不包含任何武器、装备、道具或属性改动。
-
 ## 问题表现
 
 - 多阶段 Boss 血量清空后不播放死亡动画，站在原地不动。
@@ -29,9 +27,9 @@
 ## 目录结构
 
 ```
-src/BossFix.cs            修复逻辑（Harmony 补丁）
-src/BossFix.csproj        项目文件
-dist/LostCastleBossFix.dll  编译产物
+Plugin.cs                   插件源码
+LostCastleDebug.csproj      项目文件
+dist/LostCastleDebug.dll    编译产物
 ```
 
 ## 构建
@@ -43,11 +41,11 @@ dist/LostCastleBossFix.dll  编译产物
 ```
 
 ```
-dotnet build src\BossFix.csproj -c Release
-copy src\bin\Release\netstandard2.1\LostCastleBossFix.dll <游戏目录>\BepInEx\plugins\
+dotnet build LostCastleDebug.csproj -c Release
+copy bin\Release\netstandard2.1\LostCastleDebug.dll <游戏目录>\BepInEx\plugins\
 ```
 
-依赖 BepInEx 5（x64）。与任何其他修改类插件独立，可单独安装。
+依赖 BepInEx 5（x64）。
 
 ## 日志
 

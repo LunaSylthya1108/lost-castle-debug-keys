@@ -1,12 +1,6 @@
-# 本地武器/刷装版本，不纳入本仓库
-Plugin.cs
-LostCastleDebug.csproj
-spec.md
-tasks.md
-dist/LostCastleDebug.dll
-
 bin/
 obj/
 *.bak
 *.user
 .vs/
+src/
