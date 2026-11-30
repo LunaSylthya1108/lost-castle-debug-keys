@@ -1668,11 +1668,13 @@ namespace LostCastleDebug
             cardTitleStyle = new GUIStyle(labelStyle);
             cardTitleStyle.fontSize = 15;
             cardTitleStyle.fontStyle = FontStyle.Bold;
+            cardTitleStyle.fixedHeight = 30f;
             cardTitleStyle.padding = new RectOffset(0, 0, 2, 4);
             cardTitleStyle.normal.textColor = HexColor("EDF0F2");
 
             contractMicroStyle = new GUIStyle(dimStyle);
             contractMicroStyle.fontSize = 11;
+            contractMicroStyle.fixedHeight = 22f;
             contractMicroStyle.padding = new RectOffset(0, 0, 1, 3);
             contractMicroStyle.normal.textColor = HexColor("89939E");
 
@@ -1686,6 +1688,7 @@ namespace LostCastleDebug
             contractEffectStyle.fontSize = 13;
             contractEffectStyle.alignment = TextAnchor.MiddleLeft;
             contractEffectStyle.wordWrap = false;
+            contractEffectStyle.fixedHeight = 26f;
             contractEffectStyle.padding = new RectOffset(0, 0, 2, 4);
             contractEffectStyle.normal.textColor = HexColor("9BA5AF");
 
@@ -2115,7 +2118,7 @@ namespace LostCastleDebug
                 return;
             }
             int lv = Mathf.Clamp(d.Entry.Value, 0, d.Max);
-            GUILayout.BeginVertical(lv > 0 ? cardActiveStyle : cardStyle, GUILayout.MinHeight(100f));
+            GUILayout.BeginVertical(lv > 0 ? cardActiveStyle : cardStyle, GUILayout.MinHeight(112f));
             GUILayout.BeginHorizontal();
             GUILayout.Label(d.Id, contractMicroStyle, GUILayout.Width(40f));
             GUILayout.Label(d.Name, cardTitleStyle);
@@ -2166,7 +2169,7 @@ namespace LostCastleDebug
             GUILayout.Space(6f);
             GUILayout.EndHorizontal();
 
-            GUILayout.BeginVertical(contractHeaderStyle, GUILayout.Height(104f));
+            GUILayout.BeginVertical(contractHeaderStyle, GUILayout.Height(124f));
             GUILayout.BeginHorizontal();
             GUILayout.BeginVertical();
             GUILayout.Label("OPERATION // LUNATIC PROTOCOL", contractMicroStyle);
@@ -2189,7 +2192,7 @@ namespace LostCastleDebug
             DrawRiskBar();
             GUILayout.EndVertical();
 
-            GUILayout.BeginHorizontal(GUILayout.Height(24f));
+            GUILayout.BeginHorizontal(GUILayout.Height(32f));
             GUILayout.Space(12f);
             if (LunaticEnabled == null || !LunaticEnabled.Value)
             {
@@ -2217,7 +2220,7 @@ namespace LostCastleDebug
             GUILayout.BeginHorizontal();
             GUILayout.Space(8f);
             GUILayout.BeginVertical();
-            contractScroll = GUILayout.BeginScrollView(contractScroll, false, false, GUILayout.Height(356f));
+            contractScroll = GUILayout.BeginScrollView(contractScroll, false, false, GUILayout.Height(330f));
             ContractDef[] defs = ContractDefs();
             int half = (defs.Length + 1) / 2;
             GUILayout.BeginHorizontal();
