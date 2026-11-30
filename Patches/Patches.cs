@@ -123,7 +123,7 @@ namespace LostCastleDebug
     {
         private static void Postfix(Monster __instance)
         {
-            .LogInfo("[TRACE] die " + __instance.name
+            SingleLog.Log.LogInfo("[TRACE] die " + __instance.name
                 + " boss=" + __instance.m_isBoss + " dead=" + __instance.isHadDead);
         }
     }
@@ -136,7 +136,7 @@ namespace LostCastleDebug
     {
         private static void Postfix(BossAI __instance)
         {
-            .LogInfo("[TRACE] BossDie "
+            SingleLog.Log.LogInfo("[TRACE] BossDie "
                 + __instance.gameObject.name + " ai=" + __instance.GetType().Name);
         }
     }
@@ -149,7 +149,7 @@ namespace LostCastleDebug
     {
         private static void Postfix(Monster m)
         {
-            .LogInfo("[TRACE] BossKilled notified: "
+            SingleLog.Log.LogInfo("[TRACE] BossKilled notified: "
                 + (m == null ? "null" : m.name));
         }
     }

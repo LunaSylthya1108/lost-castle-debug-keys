@@ -5,6 +5,7 @@
     <RootNamespace>LostCastleDebug</RootNamespace>
     <LangVersion>latest</LangVersion>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
     <NoWarn>CS1701;CS1702;NU1701</NoWarn>
   </PropertyGroup>
   <ItemGroup>
@@ -40,6 +41,9 @@
     </Reference>
     <Reference Include="UnityEngine.AnimationModule">
       <HintPath>D:\steam\steamapps\common\Lost Castle\Lost_Castle_Data\Managed\UnityEngine.AnimationModule.dll</HintPath>
+    </Reference>
+    <Reference Include="UnityEngine.JSONSerializeModule">
+      <HintPath>D:\steam\steamapps\common\Lost Castle\Lost_Castle_Data\Managed\UnityEngine.JSONSerializeModule.dll</HintPath>
     </Reference>
     <Reference Include="Assembly-CSharp">
       <HintPath>D:\steam\steamapps\common\Lost Castle\Lost_Castle_Data\Managed\Assembly-CSharp.dll</HintPath>
