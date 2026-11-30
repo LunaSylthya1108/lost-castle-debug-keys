@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.6.0")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.6.3")]
     public class DebugPlugin : BaseUnityPlugin
     {
         private TestThings attached;
@@ -2110,6 +2110,7 @@ namespace LostCastleDebug
             string actionName = string.IsNullOrEmpty(skill.anim_clip_name) ? skill.name : skill.anim_clip_name;
             Creature[] all = UnityEngine.Object.FindObjectsOfType<Creature>();
             int hit = 0;
+            string hits = "";
             for (int i = 0; i < all.Length; i++)
             {
                 Creature c = all[i];
@@ -2138,15 +2139,59 @@ namespace LostCastleDebug
                 info.action_name = actionName;
                 info.isCanBeAttacked = true;
                 float backDis = dx >= 0f ? 0.2f : -0.2f;
+                int hpBefore = c.propertiesInspector.CurrentHp;
                 int realDamage = c.BeAttacked(info, backDis, true);
                 c.HardValueHandle(info.hard_value, backDis,
                     new Vector3(dx >= 0f ? 1f : -1f, 0f, 0f),
                     skill.fell_dwon_dis, realDamage, skill.fell_down_height);
+                if (realDamage > 0 && c.propertiesInspector.CurrentHp == hpBefore)
+                {
+                    ForceCreatureDamage(c, realDamage);
+                }
+                hits += "[" + c.name + ":" + realDamage + "->" + c.propertiesInspector.CurrentHp
+                    + " hpMax=" + c.propertiesInspector.maxHp + " alive=" + c.IsAlive + "]";
                 hit++;
             }
             Log.LogInfo("[COMBO] " + tag + " skill=" + skill.name + " dmg=" + damage
-                + " crit=" + isCritical + " hit=" + hit + " radius=" + radius + " dir=" + dir);
+                + " crit=" + isCritical + " hit=" + hit + " radius=" + radius + " dir=" + dir
+                + " scanned=" + all.Length + " hits=" + hits);
             return hit;
+        }
+
+        private static System.Reflection.MethodInfo creatureDamageCalculate;
+
+        private static void ForceCreatureDamage(Creature c, int damage)
+        {
+            try
+            {
+                int before = c.propertiesInspector.CurrentHp;
+                if (creatureDamageCalculate == null)
+                {
+                    creatureDamageCalculate = typeof(Creature).GetMethod("DamageCalculate",
+                        System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public,
+                        null, new System.Type[] { typeof(int) }, null);
+                }
+                if (creatureDamageCalculate != null)
+                {
+                    creatureDamageCalculate.Invoke(c, new object[] { damage });
+                }
+                if (c.propertiesInspector.CurrentHp == before)
+                {
+                    int num = damage - c.propertiesInspector.WhiteHp;
+                    if (num > 0)
+                    {
+                        c.propertiesInspector.CurrentHp = Mathf.Max(0, before - num);
+                        c.propertiesInspector.WhiteHp = 0;
+                    }
+                }
+                Log.LogInfo("[COMBO] force base damage " + damage + " on " + c.name
+                    + " hp=" + c.propertiesInspector.CurrentHp + " max=" + c.propertiesInspector.maxHp
+                    + " type=" + c.GetType().Name);
+            }
+            catch (System.Exception ex)
+            {
+                Log.LogWarning("[COMBO] force damage failed: " + ex.Message);
+            }
         }
 
         private static IEnumerator RainRoutine(HeroBase hero, ActionInfo skill, int count)
@@ -2554,6 +2599,35 @@ namespace LostCastleDebug
             }
         }
 
+        private static bool HasLivingBossInStage()
+        {
+            try
+            {
+                GameStageCtrl sc = DDSystem.Instance == null ? null : DDSystem.Instance.stageCtrl;
+                if (sc == null || sc.cur_stage == null || sc.cur_stage.monster_layer == null)
+                {
+                    return false;
+                }
+                Monster[] arr = sc.cur_stage.monster_layer.GetComponentsInChildren<Monster>(true);
+                for (int i = 0; i < arr.Length; i++)
+                {
+                    Monster m = arr[i];
+                    if (m == null || !m.m_isBoss || !m.IsAlive)
+                    {
+                        continue;
+                    }
+                    if (m.photonView != null && m.photonView.isActived)
+                    {
+                        return true;
+                    }
+                }
+            }
+            catch (System.Exception)
+            {
+            }
+            return false;
+        }
+
         private static void Postfix(BossStageCtrl __instance)
         {
             float now = UnityEngine.Time.unscaledTime;
@@ -2606,7 +2680,13 @@ namespace LostCastleDebug
                     allDeadPhase++;
                     return;
                 }
-                float needWait = allDeadPhase <= 1 ? 8f : 6f;
+                if (HasLivingBossInStage())
+                {
+                    Trace.LogInfo("[FIX] another boss/phase still alive, skip repair");
+                    allDeadSince = -1f;
+                    return;
+                }
+                float needWait = isBossDie ? (allDeadPhase <= 1 ? 8f : 6f) : 20f;
                 if (now - allDeadSince > needWait)
                 {
                     List<Monster> snapshot = new List<Monster>(list);
@@ -2661,6 +2741,11 @@ namespace LostCastleDebug
                             recoveredBosses.Add(m.name);
                             PlayBossDieAnim(ai);
                         }
+                        if (!isBossDie)
+                        {
+                            Trace.LogInfo("[FIX] boss fight not ended yet (phase pending), replay death only: " + m.name);
+                            continue;
+                        }
                         PlaceExitWaysNear(ai);
                         InvokeBossDieOver(ai);
                         if (ai.GetType().Name == "AI_Boss_DeathLord_II")
@@ -2669,7 +2754,7 @@ namespace LostCastleDebug
                         }
                     }
                 }
-                if (now - allDeadSince > 30f)
+                if (now - allDeadSince > 45f || (isBossDie && now - allDeadSince > 30f))
                 {
                     ForceChapter4Exit();
                 }
