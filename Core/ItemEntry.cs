@@ -17,11 +17,13 @@ namespace LostCastleDebug
     {
         internal readonly string Name;
         internal readonly string Label;
+        internal readonly ItemInfo Info;
 
-        internal ItemEntry(string name, string label)
+        internal ItemEntry(string name, string label, ItemInfo info)
         {
             Name = name;
             Label = label;
+            Info = info;
         }
     }
 

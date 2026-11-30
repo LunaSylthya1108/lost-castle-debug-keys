@@ -368,7 +368,7 @@ namespace LostCastleDebug
                 {
                     continue;
                 }
-                dest.Add(new ItemEntry(info.itemName, SafeShowName(info)));
+                dest.Add(new ItemEntry(info.itemName, SafeShowName(info), info));
             }
         }
 
@@ -389,7 +389,7 @@ namespace LostCastleDebug
                 {
                     continue;
                 }
-                dest.Add(new ItemEntry(info.itemName, SafeShowName(info)));
+                dest.Add(new ItemEntry(info.itemName, SafeShowName(info), info));
             }
         }
 
