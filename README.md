@@ -10,11 +10,12 @@
 
 | 模块 | 默认 | 说明 |
 | --- | --- | --- |
-| **F1 总调试面板** | ✅ 开 | 单窗口整合 物品/角色/关卡/开关/日志/性能 六个页签 |
+| **F2 总调试面板** | ✅ 开 | 单窗口整合 物品/角色/关卡/开关/日志/性能 六个页签 |
 | **物品浏览器** | ✅ 开 | 列出全部武器/防具/被动/主动，点击即刷；`♥` 收藏置顶 |
 | **F9 属性刷满** | 读 | 选中物品后，生成满属性版本（仅对调试实例生效） |
 | **God Sword 连招** | ❌ 关 | `Control+Shift+J` 释放 4 段剑雨 + 8 次范围爆炸 |
 | **挑战者大剑狂暴** | ✅ 开 | 手持 God Sword 自动附加狂暴：伤害/移速/攻速提升 + 光环特效，换武器/死亡自动撤销 |
+| **解锁帧率** | ✅ 开 | 关闭垂直同步 + 强制 `targetFrameRate`（默认 240，可在面板内调） |
 | **Force Creature Damage** | ❌ 关 | 强制扣血，开启后会补调 `MonsterDie/Creature.die` 走完整死亡流程 |
 | **无技能 CD** | ❌ 关 | 技能立即可释放 |
 | **护甲移速加成** | ❌ 关 | Config 里 `MoveSpeedOverride=-1f` 关闭，设正数启用 |
@@ -25,11 +26,11 @@
 
 ## 总调试面板与快捷键
 
-单个面板（`F1` 开关）包含六个页签：物品 / 角色 / 关卡 / 调试开关 / 日志 / 性能，打开时自动暂停游戏。
+单个面板（`F2` 开关）包含六个页签：物品 / 角色 / 关卡 / 调试开关 / 日志 / 性能，打开时自动暂停游戏。
 
 | 按键 | 功能 |
 | --- | --- |
-| `F1` | 打开/关闭总调试面板 |
+| `F2` | 打开/关闭总调试面板（不带 Ctrl/Shift 时） |
 | `Ctrl + F6` | 打开面板并切到「物品」 |
 | `Ctrl + F9` | 打开面板并切到「角色」 |
 | `Ctrl + Shift + F12` | 打开面板并切到「关卡」 |
@@ -90,6 +91,8 @@ dist/LostCastleDebug.dll        编译产物
 | `Debug` | `BossForceExit` | `true` | Boss 卡关时在倒地处放置出口 |
 | `Debug` | `BossExitOffsetX` | `18.0` | 出口相对 Boss 死亡位置的 X 偏移 |
 | `Debug` | `ExitWayNearBosses` | `AI_Boss_EvilHunter_P2,AI_Boss_DemonLord_Final,AI_Boss_EvilEarl_P3` | 需要放置出口的 Boss 类名，逗号分隔 |
+| `Performance` | `UnlockFrameRate` | `true` | 关闭垂直同步并强制目标帧率 |
+| `Performance` | `TargetFrameRate` | `240` | 目标帧率（60~360） |
 
 ---
 

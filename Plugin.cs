@@ -84,6 +84,9 @@ namespace LostCastleDebug
         internal static ConfigEntry<KeyCode> KeyTeleport;
         internal static ConfigEntry<KeyCode> KeySkipLevel;
         internal static ConfigEntry<KeyCode> KeyExportList;
+        internal static ConfigEntry<KeyCode> KeyMasterPanel;
+        internal static ConfigEntry<bool> UnlockFrameRate;
+        internal static ConfigEntry<int> TargetFrameRate;
         internal static ConfigEntry<bool> ShowOnlyUnownedEnabled;
         internal static ConfigEntry<bool> LogWindowAutoOpen;
         private bool pendingAutoOpenLog;
@@ -92,6 +95,7 @@ namespace LostCastleDebug
         private int timeScaleIndex = 1; // default 1x
         private float autoHealNextCheck;
         private float godModeNextCheck;
+        private float nextFrameRateCheck;
 
         // === 收藏夹 ===
         private readonly HashSet<string> favorites = new HashSet<string>();
@@ -162,6 +166,13 @@ namespace LostCastleDebug
             KeyTeleport = Config.Bind("Keys", "Teleport", KeyCode.D, "Ctrl+Shift+瞬移到鼠标位置");
             KeySkipLevel = Config.Bind("Keys", "SkipLevel", KeyCode.F12, "Ctrl+Shift+打开跳关面板");
             KeyExportList = Config.Bind("Keys", "ExportList", KeyCode.F2, "Ctrl+导出物品列表");
+            KeyMasterPanel = Config.Bind("Keys", "MasterPanel", KeyCode.F2, "总调试面板开关（无 Ctrl/Shift）");
+
+            // === 帧率 ===
+            UnlockFrameRate = Config.Bind("Performance", "UnlockFrameRate", true,
+                "解除帧率限制（关闭垂直同步并强制 targetFrameRate）");
+            TargetFrameRate = Config.Bind("Performance", "TargetFrameRate", 240,
+                "目标帧率（60~360）");
 
             // === UI 配置 ===
             ShowOnlyUnownedEnabled = Config.Bind("UI", "ShowOnlyUnowned", false, "浏览器仅显示未拥有物品");
@@ -173,6 +184,7 @@ namespace LostCastleDebug
             RegisterLogCallback();
             LoadFavorites();
             LoadWindowRect();
+            ApplyFrameRateLimit();
             if (LogWindowAutoOpen != null && LogWindowAutoOpen.Value)
             {
                 pendingAutoOpenLog = true;
@@ -233,6 +245,7 @@ namespace LostCastleDebug
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             TryAttach();
+            ApplyFrameRateLimit();
             maxStatApplied = false;
             if (showMaster)
             {
@@ -264,12 +277,18 @@ namespace LostCastleDebug
                 frameCounter = 0;
                 lastPerfSample = nowPerf;
             }
+            // 每 0.25s 强制一次帧率, 防止游戏在场景切换/设置界面里重置
+            if (nowPerf >= nextFrameRateCheck)
+            {
+                nextFrameRateCheck = nowPerf + 0.25f;
+                ApplyFrameRateLimit();
+            }
 
             bool hasCtrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             bool hasShift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 
-            // F1: 总面板开关（当前页）
-            if (Input.GetKeyDown(KeyCode.F1))
+            // 总面板开关（无 Ctrl/Shift 时响应，避免和 Ctrl+F2 导出冲突）
+            if (!hasCtrl && !hasShift && Input.GetKeyDown(KeyMasterPanel.Value))
             {
                 ToggleMaster(showMaster ? masterTab : 0);
             }
@@ -368,6 +387,32 @@ namespace LostCastleDebug
             float newScale = TimeScaleLevels[timeScaleIndex];
             Time.timeScale = newScale;
             SingleLog.Log.LogInfo("[TIME] timeScale -> " + newScale + "x");
+        }
+
+        // === 帧率解锁 ===
+        private void ApplyFrameRateLimit()
+        {
+            if (UnlockFrameRate == null || !UnlockFrameRate.Value)
+            {
+                return;
+            }
+            try
+            {
+                if (QualitySettings.vSyncCount != 0)
+                {
+                    QualitySettings.vSyncCount = 0;
+                }
+                int target = Mathf.Clamp(TargetFrameRate != null ? TargetFrameRate.Value : 240, 30, 1000);
+                if (Application.targetFrameRate != target)
+                {
+                    Application.targetFrameRate = target;
+                    SingleLog.Log.LogInfo("[FPS] targetFrameRate -> " + target + " vSync=" + QualitySettings.vSyncCount);
+                }
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[FPS] apply failed: " + ex.Message);
+            }
         }
 
         private void ForceFullHp()
@@ -1228,7 +1273,7 @@ namespace LostCastleDebug
                 string[] names = { "物品", "角色", "关卡", "调试开关", "日志", "性能" };
                 int mt = Mathf.Clamp(masterTab, 0, names.Length - 1);
                 windowRect = GUILayout.Window(918273, windowRect, DrawMaster,
-                    "Lost Castle 总调试面板 — " + names[mt] + "   (F1 开关)", windowStyle);
+                    "Lost Castle 总调试面板 — " + names[mt] + "   (F2 开关)", windowStyle);
             }
         }
 
@@ -1417,6 +1462,7 @@ namespace LostCastleDebug
                 {
                     berserkDmgDraft = GodSwordBerserkDamage != null ? GodSwordBerserkDamage.Value : 1.5f;
                     berserkSpdDraft = GodSwordBerserkSpeed != null ? GodSwordBerserkSpeed.Value : 0.3f;
+                    frameDraft = TargetFrameRate != null ? TargetFrameRate.Value : 240;
                 }
             }
             GUILayout.BeginHorizontal();
@@ -1427,7 +1473,7 @@ namespace LostCastleDebug
             MasterTab("日志", 4);
             MasterTab("性能", 5);
             GUILayout.FlexibleSpace();
-            if (GUILayout.Button("关闭 (F1)", tabStyle, GUILayout.Width(90), GUILayout.Height(30)))
+            if (GUILayout.Button("关闭 (F2)", tabStyle, GUILayout.Width(90), GUILayout.Height(30)))
             {
                 SetBrowser(false);
             }
@@ -1448,7 +1494,7 @@ namespace LostCastleDebug
             GUILayout.BeginHorizontal();
             GUILayout.Label("提示：Shift+点击 = 刷 5 个；点 ♥ 收藏（收藏项自动置顶）", labelStyle);
             GUILayout.FlexibleSpace();
-            GUILayout.Label("F1 开关面板", labelStyle);
+            GUILayout.Label("F2 开关面板", labelStyle);
             GUILayout.EndHorizontal();
         }
 
@@ -1604,6 +1650,7 @@ namespace LostCastleDebug
         private string attrHp = "", attrAtk = "", attrDef = "", attrCrit = "", attrSpd = "";
         private float berserkDmgDraft = 1.5f;
         private float berserkSpdDraft = 0.3f;
+        private float frameDraft = 240f;
         private int lastDrawnMasterTab = -1;
 
         private void SyncAttrFields()
@@ -1776,6 +1823,28 @@ namespace LostCastleDebug
                     SingleLog.Log.LogInfo("[TIME] timeScale -> " + TimeScaleLevels[idx] + "x");
                 }
             }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6f);
+            GUILayout.Label("—— 帧率 —— 当前 targetFrameRate " + Application.targetFrameRate
+                + " / vSync " + QualitySettings.vSyncCount, labelStyle);
+            UnlockFrameRate.Value = GUILayout.Toggle(UnlockFrameRate.Value, "  解除帧率限制（关闭垂直同步）", tabStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("目标 " + Mathf.RoundToInt(frameDraft) + " FPS", labelStyle, GUILayout.Width(120));
+            frameDraft = GUILayout.HorizontalSlider(frameDraft, 60f, 360f);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("应用帧率", tabStyle, GUILayout.Height(26)))
+            {
+                TargetFrameRate.Value = Mathf.RoundToInt(frameDraft);
+                ApplyFrameRateLimit();
+                SingleLog.Log.LogInfo("[FPS] targetFrameRate -> " + Application.targetFrameRate
+                    + " vSync=" + QualitySettings.vSyncCount);
+            }
+            if (GUILayout.Button("60", tabStyle, GUILayout.Height(26), GUILayout.Width(50))) { frameDraft = 60f; TargetFrameRate.Value = 60; ApplyFrameRateLimit(); }
+            if (GUILayout.Button("120", tabStyle, GUILayout.Height(26), GUILayout.Width(50))) { frameDraft = 120f; TargetFrameRate.Value = 120; ApplyFrameRateLimit(); }
+            if (GUILayout.Button("240", tabStyle, GUILayout.Height(26), GUILayout.Width(50))) { frameDraft = 240f; TargetFrameRate.Value = 240; ApplyFrameRateLimit(); }
+            if (GUILayout.Button("360", tabStyle, GUILayout.Height(26), GUILayout.Width(50))) { frameDraft = 360f; TargetFrameRate.Value = 360; ApplyFrameRateLimit(); }
             GUILayout.EndHorizontal();
 
             GUILayout.Space(6f);
