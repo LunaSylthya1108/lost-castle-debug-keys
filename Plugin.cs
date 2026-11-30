@@ -141,6 +141,27 @@ namespace LostCastleDebug
         // === 属性面板 ===
         private Rect attrPanelRect = new Rect(100f, 100f, 420f, 260f);
 
+        // === 危机合约独立界面 ===
+        private sealed class ContractDef
+        {
+            internal string Id;
+            internal string Name;
+            internal string Effect;
+            internal ConfigEntry<int> Entry;
+            internal int Max;
+        }
+
+        private bool showContractPanel;
+        private Rect contractRect = new Rect(150f, 50f, 1000f, 740f);
+        private Vector2 contractScroll;
+        private Vector2 contractOverviewScroll;
+        private ContractDef[] contractDefs;
+        private GUIStyle cardStyle;
+        private GUIStyle cardTitleStyle;
+        private GUIStyle ratingStyle;
+        private Texture2D texBarBg;
+        private readonly Dictionary<string, Texture2D> ratingTex = new Dictionary<string, Texture2D>();
+
         // === 性能面板 ===
         private Rect perfPanelRect = new Rect(140f, 140f, 320f, 180f);
         private float lastPerfSample;
@@ -1428,6 +1449,11 @@ namespace LostCastleDebug
                 windowRect = GUILayout.Window(918273, windowRect, DrawMaster,
                     "Lost Castle 总调试面板 — " + names[mt] + "   (F2 开关)", windowStyle);
             }
+            if (showContractPanel)
+            {
+                contractRect = GUILayout.Window(918274, contractRect, DrawContractWindow,
+                    "危机合约 · CONTRACT（拖动标题栏移动）", windowStyle);
+            }
         }
 
         private void EnsureStyles()
@@ -1548,6 +1574,23 @@ namespace LostCastleDebug
             searchStyle.focused.textColor = text;
             searchStyle.padding = new RectOffset(8, 8, 4, 4);
 
+            cardStyle = new GUIStyle(GUI.skin.box);
+            cardStyle.normal.background = BorderTex(row, border, 8);
+            cardStyle.padding = new RectOffset(10, 10, 6, 6);
+            cardStyle.margin = new RectOffset(2, 2, 3, 3);
+
+            cardTitleStyle = new GUIStyle(labelStyle);
+            cardTitleStyle.fontStyle = FontStyle.Bold;
+            cardTitleStyle.normal.textColor = text;
+
+            ratingStyle = new GUIStyle(labelStyle);
+            ratingStyle.fontSize = 17;
+            ratingStyle.fontStyle = FontStyle.Bold;
+            ratingStyle.alignment = TextAnchor.MiddleCenter;
+            ratingStyle.normal.textColor = HexColor("12161C");
+
+            texBarBg = SolidTex(HexColor("161A21"));
+
             if (uiFont != null)
             {
                 windowStyle.font = uiFont;
@@ -1558,6 +1601,8 @@ namespace LostCastleDebug
                 dimStyle.font = uiFont;
                 headerStyle.font = uiFont;
                 searchStyle.font = uiFont;
+                cardTitleStyle.font = uiFont;
+                ratingStyle.font = uiFont;
             }
         }
 
@@ -1782,28 +1827,266 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>合约等级行：默认 0~5 级。</summary>
-        private void ContractRow(string text, ConfigEntry<int> entry, int maxLevel = 5)
+        /// <summary>合约词条定义（独立界面与总览共用）。</summary>
+        private ContractDef[] ContractDefs()
         {
-            GUILayout.BeginHorizontal();
-            GUILayout.Label(text, dimStyle, GUILayout.Width(230));
-            GUILayout.FlexibleSpace();
-            entry.Value = ContractStepper(entry.Value, maxLevel);
-            GUILayout.EndHorizontal();
+            if (contractDefs == null)
+            {
+                contractDefs = new[]
+                {
+                    new ContractDef { Id = "#01", Name = "源石环境：活性", Effect = "敌人生命 +40%/级", Entry = ContractHpLevel, Max = 5 },
+                    new ContractDef { Id = "#02", Name = "源石环境：侵蚀", Effect = "敌人伤害 +30%/级", Entry = ContractAtkLevel, Max = 5 },
+                    new ContractDef { Id = "#03", Name = "源石环境：刺激", Effect = "敌人速度 +15%/级", Entry = ContractSpeedLevel, Max = 5 },
+                    new ContractDef { Id = "#04", Name = "战术限制：火力管制", Effect = "玩家伤害 -15%/级", Entry = ContractWeakLevel, Max = 5 },
+                    new ContractDef { Id = "#05", Name = "源石环境：腐化", Effect = "每秒 -0.4% 最大生命/级", Entry = ContractCorrodeLevel, Max = 5 },
+                    new ContractDef { Id = "#06", Name = "协同：重装甲", Effect = "敌人防御 +30%/级", Entry = ContractArmorLevel, Max = 5 },
+                    new ContractDef { Id = "#07", Name = "源石环境：再生", Effect = "敌人回血 0.5%/级", Entry = ContractRegenLevel, Max = 5 },
+                    new ContractDef { Id = "#08", Name = "战术限制：无防护", Effect = "玩家承伤 +10%/级", Entry = ContractFragileLevel, Max = 5 },
+                    new ContractDef { Id = "#09", Name = "协同：狂乱", Effect = "敌人残血伤害 +50%/级", Entry = ContractFrenzyLevel, Max = 5 },
+                    new ContractDef { Id = "#10", Name = "战术限制：时限", Effect = "5/4/3 分钟，超时 -1% 生命/秒", Entry = ContractTimeLimitLevel, Max = 3 },
+                    new ContractDef { Id = "#11", Name = "协同：精英化", Effect = "8%/级 概率精英", Entry = ContractEliteLevel, Max = 5 },
+                    new ContractDef { Id = "#12", Name = "战术限制：负重", Effect = "我方移速/攻速 -8%/级", Entry = ContractBurdenLevel, Max = 5 },
+                    new ContractDef { Id = "#13", Name = "源石环境：荆棘", Effect = "攻击反噬 3%/级", Entry = ContractReflectLevel, Max = 5 },
+                    new ContractDef { Id = "#14", Name = "源石环境：自爆", Effect = "死亡爆炸 4% 生命/级", Entry = ContractSuicideLevel, Max = 5 },
+                    new ContractDef { Id = "#15", Name = "环境：资源枯竭", Effect = "金币/装备掉落 -12%/级", Entry = ContractBarrenLevel, Max = 5 },
+                };
+            }
+            return contractDefs;
         }
 
-        private int ContractStepper(int level, int maxLevel)
+        private int SelectedContractCount()
         {
-            if (GUILayout.Button("－", tabStyle, GUILayout.Width(30), GUILayout.Height(22)))
+            int n = 0;
+            ContractDef[] defs = ContractDefs();
+            for (int i = 0; i < defs.Length; i++)
             {
-                level = Mathf.Max(0, level - 1);
+                if (defs[i].Entry != null && defs[i].Entry.Value > 0)
+                {
+                    n++;
+                }
             }
-            GUILayout.Label("Lv." + level, labelStyle, GUILayout.Width(46));
-            if (GUILayout.Button("＋", tabStyle, GUILayout.Width(30), GUILayout.Height(22)))
+            if (ContractNoSupplyUse != null && ContractNoSupplyUse.Value)
             {
-                level = Mathf.Min(maxLevel, level + 1);
+                n++;
             }
-            return level;
+            return n;
+        }
+
+        private static Color RatingColor(string rating)
+        {
+            switch (rating)
+            {
+                case "S": return HexColor("FFD166");
+                case "A": return HexColor("FF6B6B");
+                case "B": return HexColor("4DABF7");
+                case "C": return HexColor("63E6BE");
+                default: return HexColor("8B94A5");
+            }
+        }
+
+        private Texture2D RatingTex(string rating)
+        {
+            Texture2D t;
+            if (ratingTex.TryGetValue(rating, out t) && t != null)
+            {
+                return t;
+            }
+            t = SolidTex(RatingColor(rating));
+            ratingTex[rating] = t;
+            return t;
+        }
+
+        private void DrawRatingBadge(string rating)
+        {
+            Rect r = GUILayoutUtility.GetRect(46f, 26f, GUILayout.Width(46f), GUILayout.Height(26f));
+            GUI.DrawTexture(r, RatingTex(rating));
+            GUI.Label(r, rating, ratingStyle);
+        }
+
+        private void DrawRiskBar()
+        {
+            Rect bar = GUILayoutUtility.GetRect(0f, 12f, GUILayout.ExpandWidth(true));
+            GUI.DrawTexture(bar, texBarBg != null ? (Texture)texBarBg : Texture2D.whiteTexture);
+            float ratio = Mathf.Clamp01((float)LunaticMode.RiskPoints / LunaticMode.MaxRisk);
+            if (ratio > 0f)
+            {
+                Rect inner = new Rect(bar.x + 1f, bar.y + 1f, (bar.width - 2f) * ratio, bar.height - 2f);
+                GUI.DrawTexture(inner, RatingTex(LunaticMode.RiskRating));
+            }
+            GUILayout.Space(4f);
+        }
+
+        private static string Pips(int lv, int max)
+        {
+            if (max <= 0)
+            {
+                return "";
+            }
+            lv = Mathf.Clamp(lv, 0, max);
+            return new string('●', lv) + new string('○', max - lv);
+        }
+
+        private void DrawContractCard(ContractDef d)
+        {
+            if (d == null || d.Entry == null)
+            {
+                return;
+            }
+            int lv = Mathf.Clamp(d.Entry.Value, 0, d.Max);
+            GUILayout.BeginVertical(cardStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(d.Id, dimStyle, GUILayout.Width(36));
+            GUILayout.Label(d.Name, cardTitleStyle);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label(Pips(lv, d.Max), dimStyle);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(d.Effect, dimStyle);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("－", tabStyle, GUILayout.Width(28), GUILayout.Height(20)))
+            {
+                lv = Mathf.Max(0, lv - 1);
+            }
+            GUILayout.Label("Lv." + lv, labelStyle, GUILayout.Width(46));
+            if (GUILayout.Button("＋", tabStyle, GUILayout.Width(28), GUILayout.Height(20)))
+            {
+                lv = Mathf.Min(d.Max, lv + 1);
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.EndVertical();
+            if (lv != d.Entry.Value)
+            {
+                d.Entry.Value = lv;
+            }
+        }
+
+        /// <summary>危机合约独立界面：两列卡片 + 风险条 + 底部实时总览。</summary>
+        private void DrawContractWindow(int id)
+        {
+            GUILayout.BeginVertical();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("危机合约 // 风险挑战", headerStyle);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("风险 " + LunaticMode.RiskPoints + " / " + LunaticMode.MaxRisk,
+                labelStyle, GUILayout.Width(120));
+            GUILayout.Space(6f);
+            DrawRatingBadge(LunaticMode.RiskRating);
+            GUILayout.EndHorizontal();
+
+            DrawRiskBar();
+
+            if (LunaticEnabled == null || !LunaticEnabled.Value)
+            {
+                GUILayout.Label("炼狱模式未开启：合约暂不生效，请先在「调试开关」页开启炼狱模式。", dimStyle);
+            }
+            else if (LunaticMode.TimeLimitLevel > 0)
+            {
+                if (LunaticMode.TimerPaused)
+                {
+                    GUILayout.Label("时限：当前为准备房间/非战斗场景，倒计时暂停。", dimStyle);
+                }
+                else
+                {
+                    int sec = Mathf.CeilToInt(LunaticMode.TimeRemaining);
+                    GUILayout.Label("时限剩余：" + (sec / 60) + ":" + (sec % 60).ToString("D2")
+                        + "（超时后每秒 -1% 最大生命）", dimStyle);
+                }
+            }
+
+            GUILayout.Space(4f);
+            contractScroll = GUILayout.BeginScrollView(contractScroll, GUILayout.Height(360f));
+            ContractDef[] defs = ContractDefs();
+            int half = (defs.Length + 1) / 2;
+            GUILayout.BeginHorizontal();
+            GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
+            for (int i = 0; i < half; i++)
+            {
+                DrawContractCard(defs[i]);
+            }
+            GUILayout.EndVertical();
+            GUILayout.Space(8f);
+            GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
+            for (int i = half; i < defs.Length; i++)
+            {
+                DrawContractCard(defs[i]);
+            }
+            GUILayout.EndVertical();
+            GUILayout.EndHorizontal();
+            GUILayout.EndScrollView();
+
+            GUILayout.BeginHorizontal(cardStyle);
+            GUILayout.Label("#16", dimStyle, GUILayout.Width(36));
+            GUILayout.Label("环境：补给中断", cardTitleStyle, GUILayout.Width(150));
+            GUILayout.Label("无法使用补给品（2 风险）", dimStyle);
+            GUILayout.FlexibleSpace();
+            ContractNoSupplyUse.Value = GUILayout.Toggle(ContractNoSupplyUse.Value, " 开启",
+                tabStyle, GUILayout.Width(80));
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(4f);
+            GUILayout.Label("—— 已选词条总览（实时刷新） ——", headerStyle);
+            GUILayout.Label("已选 " + SelectedContractCount() + " 条　总风险 " + LunaticMode.RiskPoints
+                + " / " + LunaticMode.MaxRisk + "　评级 " + LunaticMode.RiskRating, dimStyle);
+
+            contractOverviewScroll = GUILayout.BeginScrollView(contractOverviewScroll,
+                GUILayout.Height(120f), GUILayout.ExpandWidth(true));
+            bool any = false;
+            ContractDef[] all = ContractDefs();
+            for (int i = 0; i < all.Length; i++)
+            {
+                ContractDef d = all[i];
+                int lv = d.Entry != null ? Mathf.Clamp(d.Entry.Value, 0, d.Max) : 0;
+                if (lv <= 0)
+                {
+                    continue;
+                }
+                any = true;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label(d.Id, dimStyle, GUILayout.Width(40));
+                GUILayout.Label(d.Name, labelStyle, GUILayout.Width(190));
+                GUILayout.Label("Lv." + lv + " / " + d.Max, labelStyle, GUILayout.Width(80));
+                GUILayout.Label(d.Effect, dimStyle);
+                GUILayout.EndHorizontal();
+            }
+            if (ContractNoSupplyUse != null && ContractNoSupplyUse.Value)
+            {
+                any = true;
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("#16", dimStyle, GUILayout.Width(40));
+                GUILayout.Label("环境：补给中断", labelStyle, GUILayout.Width(190));
+                GUILayout.Label("已开启", labelStyle, GUILayout.Width(80));
+                GUILayout.Label("无法使用补给品", dimStyle);
+                GUILayout.EndHorizontal();
+            }
+            if (!any)
+            {
+                GUILayout.Label("尚未选择任何词条，点击上方卡片上的 ＋ 添加。", dimStyle);
+            }
+            GUILayout.EndScrollView();
+
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("重置全部合约", tabStyle, GUILayout.Height(28), GUILayout.Width(140)))
+            {
+                ContractDef[] resetDefs = ContractDefs();
+                for (int i = 0; i < resetDefs.Length; i++)
+                {
+                    if (resetDefs[i].Entry != null)
+                    {
+                        resetDefs[i].Entry.Value = 0;
+                    }
+                }
+                ContractNoSupplyUse.Value = false;
+                SingleLog.Log.LogInfo("[LUNATIC] contracts reset");
+            }
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("关闭界面", tabStyle, GUILayout.Height(28), GUILayout.Width(110)))
+            {
+                showContractPanel = false;
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.EndVertical();
+            GUI.DragWindow(new Rect(0f, 0f, 10000f, 30f));
         }
 
         private void DrawBrowserContent()
@@ -2144,57 +2427,18 @@ namespace LostCastleDebug
 
                 GUILayout.Space(8f);
                 GUILayout.Label("—— 危机合约 RISK ——", headerStyle);
-                ContractRow("#01 源石环境：活性　敌HP +40%/Lv", ContractHpLevel);
-                ContractRow("#02 源石环境：侵蚀　敌伤 +30%/Lv", ContractAtkLevel);
-                ContractRow("#03 源石环境：刺激　敌速 +15%/Lv", ContractSpeedLevel);
-                ContractRow("#04 战术限制：火力管制　我伤 -15%/Lv", ContractWeakLevel);
-                ContractRow("#05 源石环境：腐化　每秒 -0.4% 生命/Lv", ContractCorrodeLevel);
-                ContractRow("#06 协同：重装甲　敌防 +30%/Lv", ContractArmorLevel);
-                ContractRow("#07 源石环境：再生　敌回血 0.5%/Lv", ContractRegenLevel);
-                ContractRow("#08 战术限制：无防护　我承伤 +10%/Lv", ContractFragileLevel);
-                ContractRow("#09 协同：狂乱　敌残血伤害 +50%/Lv", ContractFrenzyLevel);
-                ContractRow("#10 战术限制：时限　5/4/3 分钟", ContractTimeLimitLevel, 3);
-                ContractRow("#11 协同：精英化　8%/Lv 概率精英", ContractEliteLevel);
-                ContractRow("#12 战术限制：负重　我移速/攻速 -8%/Lv", ContractBurdenLevel);
-                ContractRow("#13 源石环境：荆棘　攻击反噬 3%/Lv", ContractReflectLevel);
-                ContractRow("#14 源石环境：自爆　死亡爆炸 4% 生命/Lv", ContractSuicideLevel);
-                ContractRow("#15 环境：资源枯竭　掉落 -12%/Lv", ContractBarrenLevel);
-                GUILayout.BeginHorizontal();
-                GUILayout.Label("#16 环境：补给中断　无法使用补给品", dimStyle, GUILayout.Width(230));
-                GUILayout.FlexibleSpace();
-                ContractNoSupplyUse.Value = GUILayout.Toggle(ContractNoSupplyUse.Value, " 开启", tabStyle, GUILayout.Width(80));
-                GUILayout.EndHorizontal();
-                if (ContractTimeLimitLevel.Value > 0)
-                {
-                    int sec = Mathf.CeilToInt(LunaticMode.TimeRemaining);
-                    GUILayout.Label("限时剩余：" + (sec / 60) + ":" + (sec % 60).ToString("D2")
-                        + "（归零后每秒 -1% 最大生命）", dimStyle);
-                }
                 GUILayout.BeginHorizontal();
                 GUILayout.Label("总风险：" + LunaticMode.RiskPoints + " / " + LunaticMode.MaxRisk
-                    + "　评级：" + LunaticMode.RiskRating, labelStyle);
+                    + "　评级：" + LunaticMode.RiskRating
+                    + "　已选 " + SelectedContractCount() + " 条", labelStyle);
                 GUILayout.FlexibleSpace();
-                if (GUILayout.Button("重置合约", tabStyle, GUILayout.Width(100), GUILayout.Height(24)))
+                if (GUILayout.Button(showContractPanel ? "关闭合约界面" : "打开合约界面",
+                    tabStyle, GUILayout.Width(140), GUILayout.Height(26)))
                 {
-                    ContractHpLevel.Value = 0;
-                    ContractAtkLevel.Value = 0;
-                    ContractSpeedLevel.Value = 0;
-                    ContractWeakLevel.Value = 0;
-                    ContractCorrodeLevel.Value = 0;
-                    ContractArmorLevel.Value = 0;
-                    ContractRegenLevel.Value = 0;
-                    ContractFragileLevel.Value = 0;
-                    ContractFrenzyLevel.Value = 0;
-                    ContractTimeLimitLevel.Value = 0;
-                    ContractEliteLevel.Value = 0;
-                    ContractBurdenLevel.Value = 0;
-                    ContractReflectLevel.Value = 0;
-                    ContractSuicideLevel.Value = 0;
-                    ContractBarrenLevel.Value = 0;
-                    ContractNoSupplyUse.Value = false;
-                    SingleLog.Log.LogInfo("[LUNATIC] contracts reset");
+                    showContractPanel = !showContractPanel;
                 }
                 GUILayout.EndHorizontal();
+                GUILayout.Label("词条等级与效果请在独立合约界面中调整；界面底部会实时列出已选词条与等级。", dimStyle);
             }
 
             GUILayout.Space(6f);

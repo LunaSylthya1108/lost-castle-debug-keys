@@ -1,6 +1,7 @@
 using System;
 using Teran;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
@@ -318,6 +319,36 @@ namespace LostCastleDebug
             get { return Mathf.Max(0f, timeRemaining); }
         }
 
+        /// <summary>当前是否处于准备房间/菜单等不计时场景。</summary>
+        internal static bool TimerPaused
+        {
+            get { return !IsDungeonScene(CurrentSceneName()); }
+        }
+
+        private static string CurrentSceneName()
+        {
+            try
+            {
+                return SceneManager.GetActiveScene().name;
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
+        /// <summary>只有真正的关卡场景才计时（排除 StartStage 准备房间、主菜单、剧情场景）。</summary>
+        private static bool IsDungeonScene(string name)
+        {
+            if (string.IsNullOrEmpty(name))
+            {
+                return false;
+            }
+            string n = name.ToLowerInvariant();
+            return n.StartsWith("level") || n.StartsWith("boss")
+                || n.StartsWith("pvp") || n.StartsWith("challengestage");
+        }
+
         private static float TimeLimitSeconds
         {
             get
@@ -347,6 +378,13 @@ namespace LostCastleDebug
         {
             int lv = TimeLimitLevel;
             if (!Enabled || lv <= 0)
+            {
+                timeRemaining = 0f;
+                timeLimitCachedLevel = -1;
+                return;
+            }
+            // 准备房间/菜单/剧情场景不计时，进入关卡后重新起步
+            if (!IsDungeonScene(CurrentSceneName()))
             {
                 timeRemaining = 0f;
                 timeLimitCachedLevel = -1;
