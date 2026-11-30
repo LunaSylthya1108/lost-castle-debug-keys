@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.1")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.2")]
     public class DebugPlugin : BaseUnityPlugin
     {
         private TestThings attached;
@@ -2470,17 +2470,22 @@ namespace LostCastleDebug
         private static void SpawnEffect(ActionInfo skill, HeroBase hero, int dir)
         {
             Vector3 pos = hero.transform.position + new Vector3(dir * 1.5f, 0.3f, 0f);
+            GameObject go = null;
             if (skill.fly_prefab != null)
             {
-                UnityEngine.Object.Instantiate(skill.fly_prefab, pos, Quaternion.identity);
+                go = UnityEngine.Object.Instantiate(skill.fly_prefab, pos, Quaternion.identity);
             }
             else if (!string.IsNullOrEmpty(skill.attack_effect))
             {
                 GameObject effect = Resources.Load<GameObject>(skill.attack_effect);
                 if (effect != null)
                 {
-                    UnityEngine.Object.Instantiate(effect, pos, Quaternion.identity);
+                    go = UnityEngine.Object.Instantiate(effect, pos, Quaternion.identity);
                 }
+            }
+            if (go != null)
+            {
+                NeutralizeDamage(go);
             }
         }
     }
