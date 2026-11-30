@@ -80,6 +80,14 @@ namespace LostCastleDebug
         internal static ConfigEntry<float> LunaticEnemyDamage;
         internal static ConfigEntry<float> LunaticPlayerDamage;
         internal static ConfigEntry<bool> LunaticNoSupply;
+
+        // 危机合约（词条）
+        internal static ConfigEntry<int> ContractHpLevel;
+        internal static ConfigEntry<int> ContractAtkLevel;
+        internal static ConfigEntry<int> ContractSpeedLevel;
+        internal static ConfigEntry<int> ContractWeakLevel;
+        internal static ConfigEntry<int> ContractCorrodeLevel;
+        internal static ConfigEntry<bool> ContractNoSupplyUse;
         internal static ConfigEntry<bool> MaxStatOverrideEnabled;
         internal static ConfigEntry<bool> BossForceExitEnabled;
         internal static ConfigEntry<float> BossExitOffsetX;
@@ -169,6 +177,14 @@ namespace LostCastleDebug
                 "玩家造成伤害倍率 (0.7 = 70%)");
             LunaticNoSupply = Config.Bind("Lunatic", "NoSupplyDrop", true,
                 "完全关闭补给掉落（瓶罐与敌人都不掉）");
+
+            // === 危机合约（额外词条, 0~3 级）===
+            ContractHpLevel = Config.Bind("Contracts", "HpLevel", 0, "生命膨胀: 敌人生命额外 +40%/级");
+            ContractAtkLevel = Config.Bind("Contracts", "AtkLevel", 0, "火力压制: 敌人伤害额外 +30%/级");
+            ContractSpeedLevel = Config.Bind("Contracts", "SpeedLevel", 0, "疾行: 敌人速度额外 +15%/级");
+            ContractWeakLevel = Config.Bind("Contracts", "WeakLevel", 0, "虚弱: 玩家伤害额外 -15%/级");
+            ContractCorrodeLevel = Config.Bind("Contracts", "CorrodeLevel", 0, "腐蚀: 每秒损失 0.4% 最大生命/级");
+            ContractNoSupplyUse = Config.Bind("Contracts", "NoSupplyUse", false, "断粮: 无法使用补给品");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
                 "MaxStatTool 开启 (默认开启)");
             BossForceExitEnabled = Config.Bind("Cheats", "BossForceExit", true,
@@ -721,6 +737,34 @@ namespace LostCastleDebug
                 {
                     Logger.LogInfo("debug keys attached to 'system'");
                 }
+            }
+        }
+
+        /// <summary>噩梦祭坛/NPC 开启时同步启用炼狱模式。</summary>
+        internal static void SetLunaticFromNpc(bool on)
+        {
+            if (LunaticEnabled == null)
+            {
+                return;
+            }
+            if (LunaticEnabled.Value == on)
+            {
+                if (on)
+                {
+                    LunaticMode.ForceTick();
+                }
+                return;
+            }
+            LunaticEnabled.Value = on;
+            if (on)
+            {
+                LunaticMode.ForceTick();
+                SingleLog.Log.LogInfo("[LUNATIC] enabled by nightmare NPC, contracts risk=" + LunaticMode.RiskPoints);
+            }
+            else
+            {
+                LunaticMode.Reset();
+                SingleLog.Log.LogInfo("[LUNATIC] disabled by nightmare NPC");
             }
         }
 
@@ -1712,6 +1756,30 @@ namespace LostCastleDebug
             }
         }
 
+        /// <summary>合约等级行：0~3 级。</summary>
+        private void ContractRow(string text, ConfigEntry<int> entry)
+        {
+            GUILayout.BeginHorizontal();
+            GUILayout.Label(text, dimStyle, GUILayout.Width(230));
+            GUILayout.FlexibleSpace();
+            entry.Value = ContractStepper(entry.Value);
+            GUILayout.EndHorizontal();
+        }
+
+        private int ContractStepper(int level)
+        {
+            if (GUILayout.Button("－", tabStyle, GUILayout.Width(30), GUILayout.Height(22)))
+            {
+                level = Mathf.Max(0, level - 1);
+            }
+            GUILayout.Label("Lv." + level, labelStyle, GUILayout.Width(46));
+            if (GUILayout.Button("＋", tabStyle, GUILayout.Width(30), GUILayout.Height(22)))
+            {
+                level = Mathf.Min(3, level + 1);
+            }
+            return level;
+        }
+
         private void DrawBrowserContent()
         {
             GUILayout.BeginHorizontal();
@@ -2047,6 +2115,33 @@ namespace LostCastleDebug
                         + " playerDmg=x" + LunaticPlayerDamage.Value);
                 }
                 GUILayout.Label("生命/速度在敌人刷新时生效；伤害倍率即时生效；已存在的敌人需换关才会重新强化。", dimStyle);
+
+                GUILayout.Space(8f);
+                GUILayout.Label("—— 危机合约 RISK ——", headerStyle);
+                ContractRow("生命膨胀  敌HP +40%/Lv", ContractHpLevel);
+                ContractRow("火力压制  敌伤 +30%/Lv", ContractAtkLevel);
+                ContractRow("疾行  敌速 +15%/Lv", ContractSpeedLevel);
+                ContractRow("虚弱  我伤 -15%/Lv", ContractWeakLevel);
+                ContractRow("腐蚀  每秒 -0.4% 最大生命/Lv", ContractCorrodeLevel);
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("断粮  无法使用补给品", dimStyle, GUILayout.Width(230));
+                GUILayout.FlexibleSpace();
+                ContractNoSupplyUse.Value = GUILayout.Toggle(ContractNoSupplyUse.Value, " 开启", tabStyle, GUILayout.Width(80));
+                GUILayout.EndHorizontal();
+                GUILayout.BeginHorizontal();
+                GUILayout.Label("总风险等级：" + LunaticMode.RiskPoints + " / 17", labelStyle);
+                GUILayout.FlexibleSpace();
+                if (GUILayout.Button("重置合约", tabStyle, GUILayout.Width(100), GUILayout.Height(24)))
+                {
+                    ContractHpLevel.Value = 0;
+                    ContractAtkLevel.Value = 0;
+                    ContractSpeedLevel.Value = 0;
+                    ContractWeakLevel.Value = 0;
+                    ContractCorrodeLevel.Value = 0;
+                    ContractNoSupplyUse.Value = false;
+                    SingleLog.Log.LogInfo("[LUNATIC] contracts reset");
+                }
+                GUILayout.EndHorizontal();
             }
 
             GUILayout.Space(6f);

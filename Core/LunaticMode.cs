@@ -42,6 +42,64 @@ namespace LostCastleDebug
             get { return DebugPlugin.LunaticNoSupply != null && DebugPlugin.LunaticNoSupply.Value; }
         }
 
+        // === 危机合约 ===
+        internal static int HpLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractHpLevel); }
+        }
+        internal static int AtkLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractAtkLevel); }
+        }
+        internal static int SpeedLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSpeedLevel); }
+        }
+        internal static int WeakLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractWeakLevel); }
+        }
+        internal static int CorrodeLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractCorrodeLevel); }
+        }
+        internal static bool NoSupplyUse
+        {
+            get { return Enabled && DebugPlugin.ContractNoSupplyUse != null && DebugPlugin.ContractNoSupplyUse.Value; }
+        }
+        internal static int RiskPoints
+        {
+            get
+            {
+                int n = HpLevel + AtkLevel + SpeedLevel + WeakLevel + CorrodeLevel;
+                if (NoSupplyUse) n += 2;
+                return n;
+            }
+        }
+
+        private static int ClampLevel(BepInEx.Configuration.ConfigEntry<int> entry)
+        {
+            return entry != null ? Mathf.Clamp(entry.Value, 0, 3) : 0;
+        }
+
+        /// <summary>合约叠加后的最终倍率。</summary>
+        internal static float FinalEnemyHpMult
+        {
+            get { return EnemyHpMult * (1f + 0.4f * HpLevel); }
+        }
+        internal static float FinalSpeedAdd
+        {
+            get { return SpeedAdd + 0.15f * SpeedLevel; }
+        }
+        internal static float FinalEnemyDamageMult
+        {
+            get { return EnemyDamageMult + 0.3f * AtkLevel; }
+        }
+        internal static float FinalPlayerDamageMult
+        {
+            get { return Mathf.Max(0.05f, PlayerDamageMult * (1f - 0.15f * WeakLevel)); }
+        }
+
         /// <summary>每帧调用：维持补给掉落覆盖状态，配置关闭时还原。</summary>
         internal static void Tick()
         {
@@ -57,6 +115,57 @@ namespace LostCastleDebug
             else
             {
                 RestoreSupply();
+            }
+            ApplyCorrosion();
+        }
+
+        /// <summary>立即执行一次（NPC 开关触发时用）。</summary>
+        internal static void ForceTick()
+        {
+            nextSupplyCheck = 0f;
+            Tick();
+        }
+
+        /// <summary>腐蚀合约：每秒按最大生命百分比扣血，最低保留 1 点。</summary>
+        private static void ApplyCorrosion()
+        {
+            int lv = CorrodeLevel;
+            if (!Enabled || lv <= 0)
+            {
+                return;
+            }
+            try
+            {
+                DDSystem dd = DDSystem.Instance;
+                if (dd == null || dd.heros == null || dd.heros.Count == 0)
+                {
+                    return;
+                }
+                Hero h = dd.heros[0];
+                if (h == null || !h.IsAlive)
+                {
+                    return;
+                }
+                var pi = h.propertiesInspector;
+                if (pi == null)
+                {
+                    return;
+                }
+                int hp = pi.CurrentHp;
+                if (hp <= 1)
+                {
+                    return;
+                }
+                int dmg = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * 0.004f * lv));
+                if (hp - dmg < 1)
+                {
+                    dmg = hp - 1;
+                }
+                pi.CurrentHp = hp - dmg;
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] corrosion failed: " + ex.Message);
             }
         }
 
@@ -81,11 +190,11 @@ namespace LostCastleDebug
                 {
                     return;
                 }
-                int hp = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * EnemyHpMult));
+                int hp = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * FinalEnemyHpMult));
                 pi.maxHp = hp;
                 pi.CurrentHp = hp;
 
-                float add = SpeedAdd;
+                float add = FinalSpeedAdd;
                 if (add > 0f)
                 {
                     m.moveSpeed_factor *= (1f + add);
@@ -120,12 +229,12 @@ namespace LostCastleDebug
                     {
                         return;
                     }
-                    float m = EnemyDamageMult;
+                    float m = FinalEnemyDamageMult;
                     info.origin_damage = Mathf.Max(1, Mathf.RoundToInt(info.origin_damage * m));
                 }
                 else if (heroAtk != null)
                 {
-                    float m = PlayerDamageMult;
+                    float m = FinalPlayerDamageMult;
                     info.origin_damage = Mathf.Max(1, Mathf.RoundToInt(info.origin_damage * m));
                 }
             }
