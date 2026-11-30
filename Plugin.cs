@@ -37,11 +37,12 @@ namespace LostCastleDebug
         private readonly HashSet<string> spawnedArmors = new HashSet<string>();
         private readonly HashSet<string> spawnedWeapons = new HashSet<string>();
 
-        private bool showBrowser;
+        private bool showMaster;
+        private int masterTab; // 0=物品 1=角色 2=关卡 3=调试开关 4=日志 5=性能
         private int tab;
         private string search = "";
         private Vector2 scroll;
-        private Rect windowRect = new Rect(80f, 50f, 760f, 620f);
+        private Rect windowRect = new Rect(40f, 30f, 1000f, 720f);
         private bool granting;
         private string grantProgress = "";
         private bool maxStatApplied;
@@ -81,8 +82,8 @@ namespace LostCastleDebug
         internal static ConfigEntry<KeyCode> KeySkipLevel;
         internal static ConfigEntry<KeyCode> KeyExportList;
         internal static ConfigEntry<bool> ShowOnlyUnownedEnabled;
-        internal static ConfigEntry<bool> FavorShowEnabled;
         internal static ConfigEntry<bool> LogWindowAutoOpen;
+        private bool pendingAutoOpenLog;
 
         private static readonly float[] TimeScaleLevels = { 0.5f, 1f, 2f, 4f };
         private int timeScaleIndex = 1; // default 1x
@@ -95,29 +96,22 @@ namespace LostCastleDebug
         // === 实时日志窗口 ===
         private readonly List<string> ringLog = new List<string>();
         private const int RingLogCap = 200;
-        private bool showLogWindow;
         private bool logCallbackRegistered;
         private Rect logWindowRect = new Rect(20f, 20f, 600f, 300f);
         private Vector2 logScroll;
 
         // === 属性面板 ===
-        private bool showAttrPanel;
         private Rect attrPanelRect = new Rect(100f, 100f, 420f, 260f);
 
         // === 性能面板 ===
-        private bool showPerfPanel;
         private Rect perfPanelRect = new Rect(140f, 140f, 320f, 180f);
         private float lastPerfSample;
         private int frameCounter;
         private float fpsValue;
 
         // === 跳关 ===
-        private bool showSkipLevel;
         private Rect skipLevelRect = new Rect(160f, 160f, 400f, 400f);
         private Vector2 skipScroll;
-
-        // === 窗口位置记忆 ===
-        private bool hasWindowRect;
 
         // === 最近刷出历史 ===
         private readonly Queue<string> recentSpawns = new Queue<string>();
@@ -162,8 +156,7 @@ namespace LostCastleDebug
 
             // === UI 配置 ===
             ShowOnlyUnownedEnabled = Config.Bind("UI", "ShowOnlyUnowned", false, "浏览器仅显示未拥有物品");
-            FavorShowEnabled = Config.Bind("UI", "FavorShow", false, "浏览器顶栏显示收藏夹Tab");
-            LogWindowAutoOpen = Config.Bind("UI", "LogWindowAutoOpen", false, "启动时自动打开实时日志窗口");
+            LogWindowAutoOpen = Config.Bind("UI", "LogWindowAutoOpen", false, "启动时自动打开日志页");
 
             harmony = new Harmony("local.lostcastle.debug");
             harmony.PatchAll(typeof(DebugPlugin).Assembly);
@@ -173,7 +166,7 @@ namespace LostCastleDebug
             LoadWindowRect();
             if (LogWindowAutoOpen != null && LogWindowAutoOpen.Value)
             {
-                showLogWindow = true;
+                pendingAutoOpenLog = true;
             }
             // 启动时打印一条带时间戳的日志确认配置加载成功
             SingleLog.Log.LogInfo("[BOOT] LostCastleDebug ready");
@@ -231,7 +224,7 @@ namespace LostCastleDebug
         {
             TryAttach();
             maxStatApplied = false;
-            if (showBrowser)
+            if (showMaster)
             {
                 SetBrowser(false);
             }
@@ -264,12 +257,23 @@ namespace LostCastleDebug
             bool hasCtrl = Input.GetKey(KeyCode.LeftControl) || Input.GetKey(KeyCode.RightControl);
             bool hasShift = Input.GetKey(KeyCode.LeftShift) || Input.GetKey(KeyCode.RightShift);
 
+            // F1: 总面板开关（当前页）
+            if (Input.GetKeyDown(KeyCode.F1))
+            {
+                ToggleMaster(showMaster ? masterTab : 0);
+            }
+            if (pendingAutoOpenLog)
+            {
+                pendingAutoOpenLog = false;
+                OpenMasterTab(4);
+            }
+
             // Ctrl + 键
             if (hasCtrl)
             {
                 if (Input.GetKeyDown(KeyItemBrowser.Value))
                 {
-                    SetBrowser(!showBrowser);
+                    ToggleMaster(0);
                 }
                 if (Input.GetKeyDown(KeyForceBossDie.Value))
                 {
@@ -285,8 +289,7 @@ namespace LostCastleDebug
                 }
                 if (Input.GetKeyDown(KeyAttrPanel.Value))
                 {
-                    showAttrPanel = !showAttrPanel;
-                    SingleLog.Log.LogInfo($"[UI] AttrPanel toggled -> {showAttrPanel}");
+                    OpenMasterTab(1);
                 }
                 if (Input.GetKeyDown(KeyExportList.Value))
                 {
@@ -304,11 +307,11 @@ namespace LostCastleDebug
                 }
                 if (Input.GetKeyDown(KeyLogWindow.Value))
                 {
-                    showLogWindow = !showLogWindow;
+                    OpenMasterTab(4);
                 }
                 if (Input.GetKeyDown(KeyPerformanceWindow.Value))
                 {
-                    showPerfPanel = !showPerfPanel;
+                    OpenMasterTab(5);
                 }
                 if (Input.GetKeyDown(KeyTeleport.Value))
                 {
@@ -316,8 +319,7 @@ namespace LostCastleDebug
                 }
                 if (Input.GetKeyDown(KeySkipLevel.Value))
                 {
-                    showSkipLevel = !showSkipLevel;
-                    if (showSkipLevel) skipScroll = Vector2.zero;
+                    OpenMasterTab(2);
                 }
             }
 
@@ -467,7 +469,11 @@ namespace LostCastleDebug
                     if (!string.IsNullOrEmpty(dict.attr) && TryParseRect(dict.attr, out r)) attrPanelRect = r;
                     if (!string.IsNullOrEmpty(dict.perf) && TryParseRect(dict.perf, out r)) perfPanelRect = r;
                     if (!string.IsNullOrEmpty(dict.skip) && TryParseRect(dict.skip, out r)) skipLevelRect = r;
-                    hasWindowRect = true;
+                    // 旧版本保存的窗口太小，升级到总面板后强制放大
+                    if (windowRect.width < 900f || windowRect.height < 620f)
+                    {
+                        windowRect = new Rect(windowRect.x, windowRect.y, 1000f, 720f);
+                    }
                 }
             }
             catch { }
@@ -1140,11 +1146,11 @@ namespace LostCastleDebug
 
         private void SetBrowser(bool open)
         {
-            if (showBrowser == open)
+            if (showMaster == open)
             {
                 return;
             }
-            showBrowser = open;
+            showMaster = open;
             if (open)
             {
                 savedTimeScale = Time.timeScale;
@@ -1166,6 +1172,23 @@ namespace LostCastleDebug
             }
         }
 
+        private void ToggleMaster(int tabIndex)
+        {
+            if (showMaster && masterTab == tabIndex)
+            {
+                SetBrowser(false);
+                return;
+            }
+            masterTab = tabIndex;
+            SetBrowser(true);
+        }
+
+        private void OpenMasterTab(int tabIndex)
+        {
+            masterTab = tabIndex;
+            SetBrowser(true);
+        }
+
         private void RestorePause()
         {
             if (!pausedByUs)
@@ -1181,25 +1204,12 @@ namespace LostCastleDebug
         private void OnGUI()
         {
             if (windowStyle == null) EnsureStyles();
-            if (showBrowser)
+            if (showMaster)
             {
-                windowRect = GUILayout.Window(918273, windowRect, DrawWindow, "Lost Castle 物品浏览器  (Ctrl+F6 关闭)", windowStyle);
-            }
-            if (showLogWindow)
-            {
-                logWindowRect = GUILayout.Window(918274, logWindowRect, DrawLogWindow, "实时日志  (Ctrl+Shift+L 关闭)", windowStyle);
-            }
-            if (showAttrPanel)
-            {
-                attrPanelRect = GUILayout.Window(918275, attrPanelRect, DrawAttrPanel, "角色属性  (Ctrl+F9 关闭)", windowStyle);
-            }
-            if (showPerfPanel)
-            {
-                perfPanelRect = GUILayout.Window(918276, perfPanelRect, DrawPerfPanel, "性能面板  (Ctrl+Shift+P 关闭)", windowStyle);
-            }
-            if (showSkipLevel)
-            {
-                skipLevelRect = GUILayout.Window(918277, skipLevelRect, DrawSkipLevel, "跳关面板  (Ctrl+Shift+F12 关闭)", windowStyle);
+                string[] names = { "物品", "角色", "关卡", "调试开关", "日志", "性能" };
+                int mt = Mathf.Clamp(masterTab, 0, names.Length - 1);
+                windowRect = GUILayout.Window(918273, windowRect, DrawMaster,
+                    "Lost Castle 总调试面板 — " + names[mt] + "   (F1 开关)", windowStyle);
             }
         }
 
@@ -1378,19 +1388,64 @@ namespace LostCastleDebug
             return result;
         }
 
-        private void DrawWindow(int id)
+        private void DrawMaster(int id)
         {
-            GUILayout.BeginVertical();
+            if (lastDrawnMasterTab != masterTab)
+            {
+                lastDrawnMasterTab = masterTab;
+                if (masterTab == 1) SyncAttrFields();
+            }
+            GUILayout.BeginHorizontal();
+            MasterTab("物品", 0);
+            MasterTab("角色", 1);
+            MasterTab("关卡", 2);
+            MasterTab("调试开关", 3);
+            MasterTab("日志", 4);
+            MasterTab("性能", 5);
+            GUILayout.FlexibleSpace();
+            if (GUILayout.Button("关闭 (F1)", tabStyle, GUILayout.Width(90), GUILayout.Height(30)))
+            {
+                SetBrowser(false);
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginVertical(GUILayout.ExpandHeight(true));
+            switch (masterTab)
+            {
+                case 0: DrawBrowserContent(); break;
+                case 1: DrawAttrContent(); break;
+                case 2: DrawSkipContent(); break;
+                case 3: DrawCheatsContent(); break;
+                case 4: DrawLogContent(); break;
+                case 5: DrawPerfContent(); break;
+            }
+            GUILayout.EndVertical();
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("提示：Shift+点击 = 刷 5 个；点 ♥ 收藏（收藏项自动置顶）", labelStyle);
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("F1 开关面板", labelStyle);
+            GUILayout.EndHorizontal();
+        }
+
+        private void MasterTab(string text, int index)
+        {
+            bool isOn = masterTab == index;
+            if (GUILayout.Button(isOn ? "▼ " + text : text, tabStyle, GUILayout.Height(30), GUILayout.Width(104)))
+            {
+                masterTab = index;
+            }
+        }
+
+        private void DrawBrowserContent()
+        {
             GUILayout.BeginHorizontal();
             TabButton("武器 (" + weaponEntries.Count + ")", 0);
             TabButton("护甲 (" + armorEntries.Count + ")", 1);
             TabButton("被动 (" + passiveEntries.Count + ")", 2);
             TabButton("主动 (" + activeEntries.Count + ")", 3);
-            if (FavorShowEnabled != null && FavorShowEnabled.Value)
-            {
-                TabButton("收藏 (" + favorites.Count + ")", 4);
-                TabButton("最近 (" + recentSpawns.Count + ")", 5);
-            }
+            TabButton("收藏 (" + favorites.Count + ")", 4);
+            TabButton("最近 (" + recentSpawns.Count + ")", 5);
             GUILayout.FlexibleSpace();
             GUI.enabled = !granting;
             if (GUILayout.Button("一键获得所有被动", tabStyle, GUILayout.Width(150), GUILayout.Height(28)))
@@ -1400,10 +1455,6 @@ namespace LostCastleDebug
                 {
                     GrantAllPassives(hero);
                 }
-            }
-            if (GUILayout.Button("关闭", tabStyle, GUILayout.Width(58), GUILayout.Height(28)))
-            {
-                SetBrowser(false);
             }
             GUI.enabled = true;
             GUILayout.EndHorizontal();
@@ -1426,25 +1477,30 @@ namespace LostCastleDebug
             if (GUILayout.Button("全部", tabStyle, GUILayout.Width(48))) { search = ""; scroll = Vector2.zero; }
             GUILayout.EndHorizontal();
 
-            GUILayout.BeginHorizontal();
-            GUILayout.Label("Shift+点击刷5个；右键点击收藏/取消收藏", labelStyle);
-            GUILayout.EndHorizontal();
-
             List<ItemEntry> source = CurrentEntries();
             List<ItemEntry> list = Filtered(source);
-            GUILayout.Label("共 " + list.Count + " / " + source.Count + " 项  (收藏" + favorites.Count + " | 最近" + recentSpawns.Count + ")", labelStyle);
-            scroll = GUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
-            for (int i = 0; i < list.Count; i++)
+
+            // 收藏项置顶 (武器/护甲/被动/主动 tab)
+            List<ItemEntry> ordered = list;
+            if (tab <= 3 && favorites.Count > 0)
             {
-                ItemEntry e = list[i];
+                ordered = new List<ItemEntry>(list.Count);
+                for (int i = 0; i < list.Count; i++) if (favorites.Contains(list[i].Name)) ordered.Add(list[i]);
+                for (int i = 0; i < list.Count; i++) if (!favorites.Contains(list[i].Name)) ordered.Add(list[i]);
+            }
+
+            GUILayout.Label("共 " + ordered.Count + " / " + source.Count + " 项   ★收藏 " + favorites.Count + "   最近 " + recentSpawns.Count, labelStyle);
+            scroll = GUILayout.BeginScrollView(scroll, GUILayout.ExpandHeight(true));
+            for (int i = 0; i < ordered.Count; i++)
+            {
+                ItemEntry e = ordered[i];
                 bool faved = favorites.Contains(e.Name);
-                string text = (faved ? "★ " : "  ") + (e.Label == e.Name ? e.Name : e.Label + "   (" + e.Name + ")");
+                string text = (faved ? "★ " : "   ") + (e.Label == e.Name ? e.Name : e.Label + "   (" + e.Name + ")");
                 GUILayout.BeginHorizontal();
                 bool clicked = GUILayout.Button(text, entryStyle, GUILayout.Height(26), GUILayout.ExpandWidth(true));
-                if (GUILayout.Button("♥", entryStyle, GUILayout.Height(26), GUILayout.Width(28)))
+                if (GUILayout.Button(faved ? "♥" : "♡", entryStyle, GUILayout.Height(26), GUILayout.Width(28)))
                 {
                     ToggleFavorite(e.Name);
-                    scroll = Vector2.zero;
                 }
                 if (clicked)
                 {
@@ -1460,8 +1516,6 @@ namespace LostCastleDebug
             {
                 GUILayout.Label(grantProgress, labelStyle);
             }
-            GUILayout.EndVertical();
-            GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
         }
 
         private void TabButton(string text, int index)
@@ -1496,21 +1550,20 @@ namespace LostCastleDebug
             Spawn(dd, hero, itemName, kind, -1, CurrentEntries().Count);
         }
 
-        // === DrawLogWindow ===
-        private void DrawLogWindow(int id)
+        // === 日志 ===
+        private void DrawLogContent()
         {
-            GUILayout.BeginVertical();
             GUILayout.BeginHorizontal();
             if (GUILayout.Button("清空", tabStyle, GUILayout.Width(60))) { lock (ringLog) ringLog.Clear(); }
             if (GUILayout.Button("复制全部", tabStyle, GUILayout.Width(70)))
             {
                 lock (ringLog)
                 {
-                    try { UnityEngine.TextEditor te = new UnityEngine.TextEditor(); te.text = string.Join("\n", ringLog); te.SelectAll(); te.Copy(); } catch {}
+                    try { UnityEngine.TextEditor te = new UnityEngine.TextEditor(); te.text = string.Join("\n", ringLog); te.SelectAll(); te.Copy(); } catch { }
                 }
             }
             GUILayout.FlexibleSpace();
-            GUILayout.Label("Ring buffer " + RingLogCap + ", 当前 " + ringLog.Count + " 条", labelStyle);
+            GUILayout.Label("Ring buffer " + RingLogCap + "，当前 " + ringLog.Count + " 条", labelStyle);
             GUILayout.EndHorizontal();
             logScroll = GUILayout.BeginScrollView(logScroll, GUILayout.ExpandHeight(true));
             lock (ringLog)
@@ -1521,82 +1574,89 @@ namespace LostCastleDebug
                 }
             }
             GUILayout.EndScrollView();
-            GUILayout.EndVertical();
-            GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
         }
 
-        // === DrawAttrPanel ===
-        private void DrawAttrPanel(int id)
+        // === 角色属性 ===
+        private string attrHp = "", attrAtk = "", attrDef = "", attrCrit = "", attrSpd = "";
+        private int lastDrawnMasterTab = -1;
+
+        private void SyncAttrFields()
         {
-            GUILayout.BeginVertical();
+            Hero hero = GetHero();
+            if (hero == null || hero.propertiesInspector == null) return;
+            var pi = hero.propertiesInspector;
+            attrHp = pi.CurrentHp.ToString();
+            attrAtk = pi.attack.ToString();
+            attrDef = pi.defence.ToString();
+            attrCrit = pi.critical.ToString();
+            attrSpd = hero.MoveSpeed.ToString("F1");
+        }
+
+        private void DrawAttrContent()
+        {
             Hero hero = GetHero();
             if (hero == null || hero.propertiesInspector == null)
             {
                 GUILayout.Label("未找到 Hero，进入关卡后再试", labelStyle);
-                GUILayout.EndVertical();
-                GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
                 return;
             }
             var pi = hero.propertiesInspector;
-            int.TryParse(GUILayout.TextField(pi.CurrentHp.ToString(), searchStyle, GUILayout.Width(80)), out int hp);
-            GUILayout.Label("/", labelStyle);
-            GUILayout.Label(pi.maxHp.ToString(), labelStyle);
-            if (GUILayout.Button("应用", tabStyle, GUILayout.Width(50))) pi.CurrentHp = Mathf.Clamp(hp, 0, pi.maxHp);
+            GUILayout.Label("当前 HP: " + pi.CurrentHp + " / " + pi.maxHp, labelStyle);
+
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("HP", labelStyle, GUILayout.Width(60));
+            attrHp = GUILayout.TextField(attrHp ?? "", searchStyle, GUILayout.Width(90));
+            if (GUILayout.Button("应用", tabStyle, GUILayout.Width(56)))
+            {
+                if (int.TryParse(attrHp, out int hp)) pi.CurrentHp = Mathf.Clamp(hp, 0, pi.maxHp);
+            }
+            if (GUILayout.Button("满血", tabStyle, GUILayout.Width(56))) ForceFullHp();
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("攻击", labelStyle, GUILayout.Width(60));
-            int.TryParse(GUILayout.TextField(pi.attack.ToString(), searchStyle, GUILayout.Width(80)), out int atk);
+            attrAtk = GUILayout.TextField(attrAtk ?? "", searchStyle, GUILayout.Width(90));
             GUILayout.Label("防御", labelStyle, GUILayout.Width(60));
-            int.TryParse(GUILayout.TextField(pi.defence.ToString(), searchStyle, GUILayout.Width(80)), out int def);
+            attrDef = GUILayout.TextField(attrDef ?? "", searchStyle, GUILayout.Width(90));
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
             GUILayout.Label("暴击%", labelStyle, GUILayout.Width(60));
-            int.TryParse(GUILayout.TextField(pi.critical.ToString(), searchStyle, GUILayout.Width(80)), out int crit);
+            attrCrit = GUILayout.TextField(attrCrit ?? "", searchStyle, GUILayout.Width(90));
             GUILayout.Label("移速", labelStyle, GUILayout.Width(60));
-            float.TryParse(GUILayout.TextField(hero.MoveSpeed.ToString("F1"), searchStyle, GUILayout.Width(80)), out float spd);
+            attrSpd = GUILayout.TextField(attrSpd ?? "", searchStyle, GUILayout.Width(90));
             GUILayout.EndHorizontal();
 
             if (GUILayout.Button("应用全部", tabStyle, GUILayout.Height(28)))
             {
-                pi.attack = atk;
-                pi.defence = def;
-                pi.critical = crit;
-                hero.MoveSpeed = spd;
-                SingleLog.Log.LogInfo("[ATTR] applied atk=" + atk + " def=" + def + " crit=" + crit + " spd=" + spd);
+                if (int.TryParse(attrAtk, out int atk)) pi.attack = atk;
+                if (int.TryParse(attrDef, out int def)) pi.defence = def;
+                if (int.TryParse(attrCrit, out int crit)) pi.critical = crit;
+                if (float.TryParse(attrSpd, out float spd)) hero.MoveSpeed = spd;
+                SingleLog.Log.LogInfo("[ATTR] applied atk=" + pi.attack + " def=" + pi.defence + " crit=" + pi.critical + " spd=" + hero.MoveSpeed);
             }
-            if (GUILayout.Button("一键满血", tabStyle, GUILayout.Height(24))) ForceFullHp();
-            GUILayout.EndVertical();
-            GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
         }
 
-        // === DrawPerfPanel ===
-        private void DrawPerfPanel(int id)
+        // === 性能 ===
+        private void DrawPerfContent()
         {
-            GUILayout.BeginVertical();
             GUILayout.Label("FPS: " + fpsValue.ToString("F1"), labelStyle);
             GUILayout.Label("Time.timeScale: " + Time.timeScale.ToString("F2"), labelStyle);
-            GUILayout.Label("GC Alloc this frame: " + GC.GetTotalMemory(false).ToString() + " bytes", labelStyle);
-            GUILayout.Label("武器池: " + weaponEntries.Count + "  护甲池: " + armorEntries.Count, labelStyle);
-            GUILayout.Label("被动池: " + passiveEntries.Count + "  主动池: " + activeEntries.Count, labelStyle);
-            GUILayout.Label("收藏夹: " + favorites.Count + "  最近: " + recentSpawns.Count, labelStyle);
-            GUILayout.Label("当前时间倍速档位: " + TimeScaleLevels[timeScaleIndex] + "x (Ctrl+F3 切换)", labelStyle);
-            GUILayout.EndVertical();
-            GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
+            GUILayout.Label("GC 总内存: " + (GC.GetTotalMemory(false) / 1024) + " KB", labelStyle);
+            GUILayout.Label("武器池: " + weaponEntries.Count + "   护甲池: " + armorEntries.Count, labelStyle);
+            GUILayout.Label("被动池: " + passiveEntries.Count + "   主动池: " + activeEntries.Count, labelStyle);
+            GUILayout.Label("收藏夹: " + favorites.Count + "   最近: " + recentSpawns.Count, labelStyle);
+            GUILayout.Label("时间倍速档位: " + TimeScaleLevels[timeScaleIndex] + "x", labelStyle);
         }
 
-        // === DrawSkipLevel ===
-        private void DrawSkipLevel(int id)
+        // === 跳关 ===
+        private void DrawSkipContent()
         {
-            GUILayout.BeginVertical();
             DDSystem dd = DDSystem.Instance;
             GameStageCtrl sc = dd != null ? dd.stageCtrl : null;
             if (sc == null || sc.cur_stage == null)
             {
                 GUILayout.Label("未找到关卡控制器，进入关卡后再试", labelStyle);
-                GUILayout.EndVertical();
-                GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
                 return;
             }
             GUILayout.Label("当前关卡: " + sc.cur_stage.name + "  level=" + sc.cur_stage.level, labelStyle);
@@ -1604,8 +1664,6 @@ namespace LostCastleDebug
             if (ways == null || ways.Count == 0)
             {
                 GUILayout.Label("未找到 exit_ways", labelStyle);
-                GUILayout.EndVertical();
-                GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
                 return;
             }
             skipScroll = GUILayout.BeginScrollView(skipScroll, GUILayout.ExpandHeight(true));
@@ -1620,7 +1678,7 @@ namespace LostCastleDebug
                     {
                         sc.StageWayActive(w);
                         SingleLog.Log.LogInfo("[SKIP] Activated exit way: " + label);
-                        showSkipLevel = false;
+                        SetBrowser(false);
                     }
                     catch (System.Exception ex)
                     {
@@ -1629,8 +1687,71 @@ namespace LostCastleDebug
                 }
             }
             GUILayout.EndScrollView();
-            GUILayout.EndVertical();
-            GUI.DragWindow(new Rect(0f, 0f, 10000f, 24f));
+        }
+
+        // === 调试开关 ===
+        private void DrawCheatsContent()
+        {
+            GUILayout.Label("—— 功能开关（点击立即生效并写入配置文件） ——", labelStyle);
+            GodModeEnabled.Value = GUILayout.Toggle(GodModeEnabled.Value, "  无敌模式（强制满血）", tabStyle);
+            AutoHealEnabled.Value = GUILayout.Toggle(AutoHealEnabled.Value, "  自动回血（每 0.5s 回满）", tabStyle);
+            MaxStatOverrideEnabled.Value = GUILayout.Toggle(MaxStatOverrideEnabled.Value, "  MaxStat 属性拉满", tabStyle);
+            ForceDamageEnabled.Value = GUILayout.Toggle(ForceDamageEnabled.Value, "  ForceDamage 强制扣血（可能卡 Boss 结算）", tabStyle);
+            NoSkillCdEnabled.Value = GUILayout.Toggle(NoSkillCdEnabled.Value, "  无技能冷却", tabStyle);
+            ArmorSpeedEnabled.Value = GUILayout.Toggle(ArmorSpeedEnabled.Value, "  护甲移速补丁", tabStyle);
+            GodSwordComboEnabled.Value = GUILayout.Toggle(GodSwordComboEnabled.Value, "  God Sword 三连技", tabStyle);
+            BossForceExitEnabled.Value = GUILayout.Toggle(BossForceExitEnabled.Value, "  Boss 卡关强制出口", tabStyle);
+
+            GUILayout.Space(6f);
+            GUILayout.Label("—— 动作 ——", labelStyle);
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("一键满血", tabStyle, GUILayout.Height(30))) ForceFullHp();
+            if (GUILayout.Button("清场（非 Boss）", tabStyle, GUILayout.Height(30))) { BossTools.KillAllProperly(); SingleLog.Log.LogInfo("[CLEAR] KillAllProperly triggered"); }
+            if (GUILayout.Button("强制 Boss 死亡", tabStyle, GUILayout.Height(30))) BossTools.ForceBossDeath(Logger);
+            if (GUILayout.Button("瞬移到鼠标", tabStyle, GUILayout.Height(30))) TeleportToMouse();
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            if (GUILayout.Button("重载配置", tabStyle, GUILayout.Height(30))) ReloadConfig();
+            if (GUILayout.Button("导出物品列表", tabStyle, GUILayout.Height(30))) ExportItemList();
+            if (GUILayout.Button("清空收藏夹", tabStyle, GUILayout.Height(30))) { favorites.Clear(); SaveFavorites(); SingleLog.Log.LogInfo("[FAV] cleared"); }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6f);
+            GUILayout.Label("—— 时间倍速 —— 当前 " + TimeScaleLevels[timeScaleIndex] + "x（关闭面板后生效）", labelStyle);
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < TimeScaleLevels.Length; i++)
+            {
+                int idx = i;
+                if (GUILayout.Button(TimeScaleLevels[i] + "x", tabStyle, GUILayout.Height(28), GUILayout.Width(80)))
+                {
+                    timeScaleIndex = idx;
+                    savedTimeScale = TimeScaleLevels[idx];
+                    if (!pausedByUs) Time.timeScale = savedTimeScale;
+                    SingleLog.Log.LogInfo("[TIME] timeScale -> " + TimeScaleLevels[idx] + "x");
+                }
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.Space(6f);
+            GUILayout.Label("—— 收藏夹 ——", labelStyle);
+            if (favorites.Count == 0)
+            {
+                GUILayout.Label("暂无收藏。在「物品」页点击 ♡ 即可收藏，收藏项会自动置顶。", labelStyle);
+            }
+            else
+            {
+                int shown = 0;
+                foreach (var n in favorites)
+                {
+                    if (shown++ >= 15) break;
+                    GUILayout.BeginHorizontal();
+                    ItemEntry fe = FindEntry(n);
+                    GUILayout.Label("★ " + (fe != null ? fe.Label : n), labelStyle);
+                    GUILayout.FlexibleSpace();
+                    if (GUILayout.Button("移除", tabStyle, GUILayout.Width(56))) { ToggleFavorite(n); break; }
+                    GUILayout.EndHorizontal();
+                }
+            }
         }
     }
 
