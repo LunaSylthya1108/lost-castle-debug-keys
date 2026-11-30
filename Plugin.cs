@@ -10,7 +10,7 @@ using UnityEngine.SceneManagement;
 
 namespace LostCastleDebug
 {
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.6.3")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.0")]
     public class DebugPlugin : BaseUnityPlugin
     {
         private TestThings attached;
@@ -1799,6 +1799,7 @@ namespace LostCastleDebug
         private static ActionInfo holySkill;
         private static ActionInfo justiceSkill;
         private static ActionInfo explosionSkill;
+        private static ActionInfo dashSkill;
         private static bool skillsResolved;
 
         internal static bool IsGodSword(HeroBase hero)
@@ -1838,6 +1839,10 @@ namespace LostCastleDebug
                     + " len=" + (originalClip != null ? originalClip.length : 0f)
                     + " hitAt=" + HitTime(originalClip, 0.7f));
                 ResolveSkills();
+                if (dashSkill != null)
+                {
+                    yield return PlayStage(hero, animator, dashSkill, original, 1);
+                }
                 yield return PlayStage(hero, animator, holySkill, original, 2);
                 yield return PlayStage(hero, animator, justiceSkill, original, 3);
                 yield return PlayStage(hero, animator, explosionSkill, original, 4);
@@ -1871,12 +1876,16 @@ namespace LostCastleDebug
                 Log.LogWarning("[COMBO] stage " + stage + " clip missing, damage only");
             }
             ActionInfo used = skill != null ? skill : fallback;
-            Strike(hero, used, stage);
+            bool nativeHandled = stage == 4 && TrySpawnAura(hero, used);
+            if (!nativeHandled)
+            {
+                Strike(hero, used, stage);
+            }
             if (stage == 3)
             {
                 ComboRunner.Instance.StartCoroutine(RainRoutine(hero, used, 8));
             }
-            if (stage == 4)
+            if (stage == 4 && !nativeHandled)
             {
                 EmitExplosionVisuals(hero, used);
             }
@@ -1952,6 +1961,49 @@ namespace LostCastleDebug
             controller.ApplyOverrides(overrides);
         }
 
+        private static bool TrySpawnAura(HeroBase hero, ActionInfo skill)
+        {
+            try
+            {
+                if (hero == null || skill == null || hero.photonView == null)
+                {
+                    return false;
+                }
+                GameObject prefab = skill.fly_prefab_inNet != null ? skill.fly_prefab_inNet : skill.fly_prefab;
+                if (prefab == null)
+                {
+                    Log.LogWarning("[AURA] prefab null for " + skill.name);
+                    return false;
+                }
+                DamageInfo src = null;
+                Transform srcT = hero.transform.Find("noumenon/damageObject");
+                if (srcT != null)
+                {
+                    src = srcT.GetComponent<DamageInfo>();
+                }
+                ExtraObjInNetToken token = new ExtraObjInNetToken();
+                token.sync_view_id = hero.photonView.ViewID;
+                token.sync_seed = UnityEngine.Random.Range(-100000000, 100000000);
+                token.OwnerType = Creature.CreatureType.Player;
+                token.TeamType = src != null ? src.attacker_team_type : Creature.TeamType.Team_1;
+                GameObject go = PunGameLobbyCtrl.InstantiateMasterObject(prefab.name,
+                    hero.transform.position, Quaternion.identity, 0, token.data);
+                if (go == null)
+                {
+                    Log.LogWarning("[AURA] spawn failed: " + prefab.name);
+                    return false;
+                }
+                go.name = go.name.Replace("(Clone)", "");
+                Log.LogInfo("[AURA] spawned=" + prefab.name + " team=" + token.TeamType);
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                Log.LogWarning("[AURA] failed: " + ex);
+                return false;
+            }
+        }
+
         private static void ResolveSkills()
         {
             if (skillsResolved)
@@ -1962,8 +2014,9 @@ namespace LostCastleDebug
             holySkill = LoadSkill("holy sword", "Holy Sword");
             justiceSkill = LoadSkill("sword of justice", "Sword Of Justice");
             explosionSkill = FindSkillByDisplayName("魔爆");
-            Log.LogInfo("[COMBO] holy=" + Describe(holySkill) + " justice=" + Describe(justiceSkill)
-                + " explode=" + Describe(explosionSkill));
+            dashSkill = FindSkillByDisplayName("厄运处决");
+            Log.LogInfo("[COMBO] dash=" + Describe(dashSkill) + " holy=" + Describe(holySkill)
+                + " justice=" + Describe(justiceSkill) + " explode=" + Describe(explosionSkill));
         }
 
         private static ActionInfo FindSkillByDisplayName(string displayName)
@@ -2141,6 +2194,19 @@ namespace LostCastleDebug
                 float backDis = dx >= 0f ? 0.2f : -0.2f;
                 int hpBefore = c.propertiesInspector.CurrentHp;
                 int realDamage = c.BeAttacked(info, backDis, true);
+                if (realDamage > 0 && c.propertiesInspector.CurrentHp == hpBefore)
+                {
+                    try
+                    {
+                        c.DamageCalculateByDebuff(realDamage);
+                        Log.LogInfo("[COMBO] debuff-path damage " + realDamage + " on " + c.name
+                            + " hp=" + c.propertiesInspector.CurrentHp);
+                    }
+                    catch (System.Exception ex)
+                    {
+                        Log.LogWarning("[COMBO] debuff-path failed: " + ex.Message);
+                    }
+                }
                 c.HardValueHandle(info.hard_value, backDis,
                     new Vector3(dx >= 0f ? 1f : -1f, 0f, 0f),
                     skill.fell_dwon_dis, realDamage, skill.fell_down_height);
