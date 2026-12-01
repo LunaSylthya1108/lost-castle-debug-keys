@@ -24,6 +24,9 @@ namespace LostCastleDebug
     {
         internal static DebugPlugin Instance { get; private set; }
 
+        /// <summary>四色宝石（红蓝黄紫）的堆叠上限。</summary>
+        internal const int GemStackLimit = 999;
+
         private TestThings attached;
         private MethodInfo dropItemMethod;
         private Harmony harmony;
@@ -622,9 +625,20 @@ namespace LostCastleDebug
                     continue;
                 }
 
-                bool inBag = bag.isHasItemInBagByName(item.itemName);
-                bool stackable = inBag && bag.item_stack.ContainsKey(item.itemName);
-                if (stackable)
+                Props props = item as Props;
+                bool gem = props != null && props.passive_type == Props.PassiveType.Common;
+                bool stackable = !gem && bag.isHasItemInBagByName(item.itemName)
+                    && bag.item_stack.ContainsKey(item.itemName);
+                if (gem)
+                {
+                    // 四色宝石走 common_stack，不占背包格子，只受自身上限约束。
+                    if (bag.common_stack.ContainsKey(props.common_category)
+                        && bag.common_stack[props.common_category] >= GemStackLimit)
+                    {
+                        continue;
+                    }
+                }
+                else if (stackable)
                 {
                     // 已持有且可堆叠：只受堆叠上限约束，不占用新格子。
                     if (bag.IsItemFull(item, 1))

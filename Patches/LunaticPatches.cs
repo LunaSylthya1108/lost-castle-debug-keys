@@ -147,7 +147,7 @@ namespace LostCastleDebug
         }
     }
 
-    /// <summary>炼狱模式：改写原生 PickupItem 内写死的 9 堆叠判定，使实际上限跟随炼狱模式。</summary>
+    /// <summary>改写原生 PickupItem 内写死的堆叠判定：道具上限随炼狱模式，四色宝石固定 999。</summary>
     [HarmonyPatch(typeof(BagSystem), "PickupItem")]
     internal static class LunaticBagPickupStackPatch
     {
@@ -156,14 +156,28 @@ namespace LostCastleDebug
             List<CodeInstruction> list = new List<CodeInstruction>(instructions);
             MethodInfo limit = AccessTools.Method(typeof(LunaticMode), nameof(LunaticMode.NativeStackLimit));
             int patched = 0;
+            int gems = 0;
             for (int i = 0; i < list.Count - 1; i++)
             {
                 CodeInstruction ci = list[i];
-                if (ci.opcode != OpCodes.Ldc_I4_S || Convert.ToInt32(ci.operand) != 9)
+                if (ci.opcode != OpCodes.Ldc_I4_S)
                 {
                     continue;
                 }
+                int value = Convert.ToInt32(ci.operand);
                 OpCode next = list[i + 1].opcode;
+                if (value == 10 && (next == OpCodes.Bge || next == OpCodes.Bge_S))
+                {
+                    // 四色宝石走 common_stack，原生上限为 10。
+                    ci.opcode = OpCodes.Ldc_I4;
+                    ci.operand = DebugPlugin.GemStackLimit;
+                    gems++;
+                    continue;
+                }
+                if (value != 9)
+                {
+                    continue;
+                }
                 bool isStore = next == OpCodes.Stloc || next == OpCodes.Stloc_S
                     || next == OpCodes.Stloc_0 || next == OpCodes.Stloc_1
                     || next == OpCodes.Stloc_2 || next == OpCodes.Stloc_3;
@@ -176,7 +190,7 @@ namespace LostCastleDebug
                 ci.operand = limit;
                 patched++;
             }
-            SingleLog.Log.LogInfo("[LUNATIC] pickup stack limit patched sites=" + patched);
+            SingleLog.Log.LogInfo("[LUNATIC] pickup stack limit patched sites=" + patched + " gems=" + gems);
             return list;
         }
     }
