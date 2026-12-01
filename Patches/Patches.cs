@@ -104,6 +104,31 @@ namespace LostCastleDebug
 
 
 
+    /// <summary>
+    /// 原生吸血天赋在部分击杀通知中会越界；隔离该监听器的异常，避免中断 Boss 动画与死亡标记。
+    /// </summary>
+    [HarmonyPatch(typeof(LifeStealGenius), "MonsterDead")]
+    internal static class LifeStealGeniusMonsterDeadPatch
+    {
+        private static bool warningLogged;
+
+        private static Exception Finalizer(Exception __exception)
+        {
+            if (__exception is ArgumentOutOfRangeException)
+            {
+                if (!warningLogged)
+                {
+                    warningLogged = true;
+                    SingleLog.Log.LogWarning("[FIX] isolated native LifeStealGenius kill notification error");
+                }
+                return null;
+            }
+            return __exception;
+        }
+    }
+
+
+
     internal static class MonsterDieTracePatch
     {
         
@@ -164,6 +189,8 @@ namespace LostCastleDebug
         private static float nextTime;
         private static float allDeadSince = -1f;
         private static int allDeadPhase = 0;
+        private static bool deathSpiritResumeStarted;
+        private static float deathSpiritDeadSince = -1f;
         private static readonly HashSet<string> recoveredBosses = new HashSet<string>();
         private static string chapter4ForcedStage = "";
 
@@ -173,6 +200,8 @@ namespace LostCastleDebug
             recoveredBosses.Clear();
             allDeadSince = -1f;
             allDeadPhase = 0;
+            deathSpiritResumeStarted = false;
+            deathSpiritDeadSince = -1f;
             chapter4ForcedStage = "";
         }
 
@@ -348,6 +377,157 @@ namespace LostCastleDebug
             }
         }
 
+        private static void TryResumeDeathSpiritPhase(BossStageCtrl owner, List<Monster> list, float now)
+        {
+            for (int i = 0; i < list.Count; i++)
+            {
+                Monster first = list[i];
+                if (first == null || first.IsAlive)
+                {
+                    continue;
+                }
+                AI_Boss_DeathSpirit firstAi = first.GetComponent<AI_Boss_DeathSpirit>();
+                if (firstAi == null)
+                {
+                    continue;
+                }
+                Monster second = firstAi.death_spirit_p2;
+                AI_Boss_DeathSpiritFinal_MainBody secondAi = second != null
+                    ? second.GetComponent<AI_Boss_DeathSpiritFinal_MainBody>()
+                    : UnityEngine.Object.FindObjectOfType<AI_Boss_DeathSpiritFinal_MainBody>();
+                if (secondAi == null || second == null)
+                {
+                    deathSpiritDeadSince = -1f;
+                    return;
+                }
+
+                // 原生流程已经启动二阶段，或旧版本曾跳过 ChangeBossUI 时，补齐 Boss 列表和血条切换。
+                if (secondAi.isStartAI || !second.IsAlive)
+                {
+                    deathSpiritResumeStarted = true;
+                    deathSpiritDeadSince = -1f;
+                    EnsureDeathSpiritPhaseRegistered(owner, firstAi, second);
+                    return;
+                }
+                if (deathSpiritResumeStarted)
+                {
+                    return;
+                }
+                if (deathSpiritDeadSince < 0f)
+                {
+                    deathSpiritDeadSince = now;
+                    return;
+                }
+                if (now - deathSpiritDeadSince < 8f)
+                {
+                    return;
+                }
+                deathSpiritResumeStarted = true;
+                owner.StartCoroutine(ResumeDeathSpiritPhase(owner, firstAi, secondAi));
+                return;
+            }
+            deathSpiritDeadSince = -1f;
+        }
+
+        private static void InvokeDeathSpiritTransitionMethod(AI_Boss_DeathSpirit firstAi, string name)
+        {
+            MethodInfo method = typeof(AI_Boss_DeathSpirit).GetMethod(name,
+                BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
+            if (method == null)
+            {
+                throw new MissingMethodException(typeof(AI_Boss_DeathSpirit).FullName, name);
+            }
+            method.Invoke(firstAi, null);
+        }
+
+        private static void EnsureDeathSpiritPhaseRegistered(BossStageCtrl owner,
+            AI_Boss_DeathSpirit firstAi, Monster second)
+        {
+            List<Monster> current = Traverse.Create(owner).Field("boss_list").GetValue<List<Monster>>();
+            if (current != null && current.Contains(second))
+            {
+                return;
+            }
+            InvokeDeathSpiritTransitionMethod(firstAi, "ChangeBossUI");
+            allDeadSince = -1f;
+            allDeadPhase = 0;
+            SingleLog.Log.LogInfo("[FIX] DeathSpirit boss list/UI switched to phase2");
+        }
+
+        private static IEnumerator ResumeDeathSpiritPhase(BossStageCtrl owner,
+            AI_Boss_DeathSpirit firstAi, AI_Boss_DeathSpiritFinal_MainBody secondAi)
+        {
+            SingleLog.Log.LogInfo("[FIX] DeathSpirit native phase transition pending");
+            yield return new WaitForSeconds(1f);
+            Monster second = secondAi != null ? secondAi.GetComponent<Monster>() : null;
+            if (secondAi == null || second == null)
+            {
+                yield break;
+            }
+            if (secondAi.isStartAI || !second.IsAlive)
+            {
+                EnsureDeathSpiritPhaseRegistered(owner, firstAi, second);
+                yield break;
+            }
+
+            try
+            {
+                // BornSickle 包含一阶段退场、二阶段 Born、ChangeBossUI、StartAI 的完整原生流程。
+                InvokeDeathSpiritTransitionMethod(firstAi, "BornSickle");
+                SingleLog.Log.LogInfo("[FIX] DeathSpirit native BornSickle called");
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[FIX] DeathSpirit BornSickle failed: " + ex);
+            }
+
+            float waited = 0f;
+            while (waited < 35f)
+            {
+                yield return new WaitForSeconds(1f);
+                waited += 1f;
+                if (secondAi == null || second == null)
+                {
+                    yield break;
+                }
+                if (secondAi.isStartAI || !second.IsAlive)
+                {
+                    EnsureDeathSpiritPhaseRegistered(owner, firstAi, second);
+                    RestoreInputLayer();
+                    SingleLog.Log.LogInfo("[FIX] DeathSpirit native transition completed");
+                    yield break;
+                }
+            }
+
+            // 原生镰刀协程被异常打断时，仍按 Born -> ChangeBossUI -> StartAI 的原生顺序恢复。
+            try
+            {
+                SingleLog.Log.LogWarning("[FIX] DeathSpirit native transition timed out, completing sequence");
+                secondAi.Born();
+                SingleLog.Log.LogInfo("[FIX] DeathSpirit phase2 native Born called");
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[FIX] DeathSpirit Born failed: " + ex);
+                yield break;
+            }
+            yield return new WaitForSeconds(2f);
+            try
+            {
+                EnsureDeathSpiritPhaseRegistered(owner, firstAi, second);
+                if (!secondAi.isStartAI)
+                {
+                    secondAi.StartAI();
+                    SingleLog.Log.LogInfo("[FIX] DeathSpirit phase2 native StartAI called");
+                }
+                RestoreInputLayer();
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[FIX] DeathSpirit transition completion failed: " + ex);
+            }
+        }
+
         private static bool HasLivingBossInStage()
         {
             try
@@ -375,6 +555,39 @@ namespace LostCastleDebug
             {
             }
             return false;
+        }
+
+        private static bool Prefix(BossStageCtrl __instance)
+        {
+            if (DebugPlugin.BossForceExitEnabled == null || !DebugPlugin.BossForceExitEnabled.Value)
+            {
+                return true;
+            }
+            try
+            {
+                List<Monster> list = Traverse.Create(__instance).Field("boss_list").GetValue<List<Monster>>();
+                if (list == null)
+                {
+                    return true;
+                }
+                for (int i = 0; i < list.Count; i++)
+                {
+                    Monster first = list[i];
+                    AI_Boss_DeathSpirit firstAi = first != null
+                        ? first.GetComponent<AI_Boss_DeathSpirit>() : null;
+                    if (firstAi != null && firstAi.death_spirit_p2 != null
+                        && firstAi.death_spirit_p2.IsAlive)
+                    {
+                        // 一阶段不是最终死亡；等 ChangeBossUI 换成二阶段后再允许原生结算。
+                        return false;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[FIX] DeathSpirit settlement guard failed: " + ex.Message);
+            }
+            return true;
         }
 
         private static void Postfix(BossStageCtrl __instance)
@@ -421,6 +634,7 @@ namespace LostCastleDebug
                     + " gameOver=" + GameSettingMgr.singleton.isGameOver
                     + " sceneOver=" + (DDSystem.Instance != null && DDSystem.Instance.stageCtrl != null
                         && DDSystem.Instance.stageCtrl.isEveryClientsLoadSceneOver));
+                TryResumeDeathSpiritPhase(__instance, list, now);
                 if (!allDead)
                 {
                     allDeadSince = -1f;

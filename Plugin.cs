@@ -103,6 +103,8 @@ namespace LostCastleDebug
         internal static ConfigEntry<int> ContractBarrenLevel;
         internal static ConfigEntry<int> ContractCooldownLevel;
         internal static ConfigEntry<int> ContractMedicalLevel;
+        internal static ConfigEntry<int> ContractAggressionLevel;
+        internal static ConfigEntry<int> ContractNightmareVariantLevel;
         internal static ConfigEntry<bool> MaxStatOverrideEnabled;
         internal static ConfigEntry<bool> BossForceExitEnabled;
         internal static ConfigEntry<float> BossExitOffsetX;
@@ -189,6 +191,11 @@ namespace LostCastleDebug
         // === 跳关 ===
         private Rect skipLevelRect = new Rect(160f, 160f, 400f, 400f);
         private Vector2 skipScroll;
+        private int skipChapter;
+        private int skipCategory;
+        private static readonly string[] SkipChapterNames =
+            { "第一章", "第二章", "第三章", "第四章", "第五章", "隐藏关", "冰窟", "废墟" };
+        private static readonly string[] SkipCategoryNames = { "普通场景", "奖励房间", "Boss" };
 
         // === 最近刷出历史 ===
         private readonly Queue<string> recentSpawns = new Queue<string>();
@@ -245,6 +252,8 @@ namespace LostCastleDebug
             ContractBarrenLevel = Config.Bind("Contracts", "BarrenLevel", 0, "资源枯竭: 金币/装备掉落 -12%/级");
             ContractCooldownLevel = Config.Bind("Contracts", "CooldownLevel", 0, "技力迟滞: 武器技能冷却时间 +15%/级, 最高 75%");
             ContractMedicalLevel = Config.Bind("Contracts", "MedicalLevel", 0, "医疗管制: 正向生命恢复效果 -15%/级, 最高 75%");
+            ContractAggressionLevel = Config.Bind("Contracts", "AggressionLevel", 0, "斗争本能: 敌人攻击间隔 -10%/级, 攻击前后摇 -8%/级, Boss 施法距离 +15%/级");
+            ContractNightmareVariantLevel = Config.Bind("Contracts", "NightmareVariantLevel", 0, "噩梦侵蚀: 所有拥有噩梦变体的敌人变为噩梦变体 (0~1)");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
                 "MaxStatTool 开启 (默认开启)");
             BossForceExitEnabled = Config.Bind("Cheats", "BossForceExit", true,
@@ -2106,6 +2115,8 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#15", Name = "环境：资源枯竭", Effect = lv => "金币 / 装备掉落 " + Pct(-12 * lv), Entry = ContractBarrenLevel, Max = 5 },
                     new ContractDef { Id = "#16", Name = "战术限制：技力迟滞", Effect = lv => "武器技能冷却时间 " + Pct(15 * lv), Entry = ContractCooldownLevel, Max = 5 },
                     new ContractDef { Id = "#17", Name = "战术限制：医疗管制", Effect = lv => "正向生命恢复效果 " + Pct(-15 * lv), Entry = ContractMedicalLevel, Max = 5 },
+                    new ContractDef { Id = "#18", Name = "协同：斗争本能", Effect = lv => "攻击间隔 " + Pct(-10 * lv) + " · 前后摇 " + Pct(-8 * lv) + " · Boss 施法距离 " + Pct(15 * lv), Entry = ContractAggressionLevel, Max = 5 },
+                    new ContractDef { Id = "#19", Name = "源石环境：噩梦侵蚀", Effect = lv => lv > 0 ? "所有可用敌人强制变为噩梦变体" : "未启用 · 开启后全部适用敌人转化", Entry = ContractNightmareVariantLevel, Max = 1 },
                 };
             }
             return contractDefs;
@@ -2611,33 +2622,202 @@ namespace LostCastleDebug
                 return;
             }
             GUILayout.Label("当前关卡: " + sc.cur_stage.name + "  level=" + sc.cur_stage.level, labelStyle);
+            skipScroll = GUILayout.BeginScrollView(skipScroll, GUILayout.ExpandHeight(true));
+
+            GUILayout.Label("—— 当前房间出口 ——", headerStyle);
             List<StageWay> ways = sc.cur_stage.exit_ways;
             if (ways == null || ways.Count == 0)
             {
-                GUILayout.Label("未找到 exit_ways", labelStyle);
-                return;
+                GUILayout.Label("当前房间没有出口，可使用下方入口换场景", dimStyle);
             }
-            skipScroll = GUILayout.BeginScrollView(skipScroll, GUILayout.ExpandHeight(true));
-            for (int i = 0; i < ways.Count; i++)
+            else
             {
-                StageWay w = ways[i];
-                if (w == null) continue;
-                string label = "[" + i + "] " + (w.to_scene_name ?? "(null)") + "  at " + w.transform.position;
-                if (GUILayout.Button(label, entryStyle, GUILayout.Height(26)))
+                for (int i = 0; i < ways.Count; i++)
                 {
-                    try
+                    StageWay w = ways[i];
+                    if (w == null) continue;
+                    string label = "[" + i + "] " + (w.to_scene_name ?? "(null)") + "  at " + w.transform.position;
+                    if (GUILayout.Button(label, entryStyle, GUILayout.Height(26)))
                     {
-                        sc.StageWayActive(w);
-                        SingleLog.Log.LogInfo("[SKIP] Activated exit way: " + label);
-                        SetBrowser(false);
-                    }
-                    catch (System.Exception ex)
-                    {
-                        SingleLog.Log.LogWarning("[SKIP] failed: " + ex.Message);
+                        try
+                        {
+                            sc.StageWayActive(w);
+                            SingleLog.Log.LogInfo("[SKIP] Activated exit way: " + label);
+                            SetBrowser(false);
+                        }
+                        catch (System.Exception ex)
+                        {
+                            SingleLog.Log.LogWarning("[SKIP] failed: " + ex.Message);
+                        }
                     }
                 }
             }
+
+            GUILayout.Space(10f);
+            GUILayout.Label("—— 章节直达（选择具体场景） ——", headerStyle);
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < SkipChapterNames.Length; i++)
+            {
+                if (i > 0 && i % 3 == 0)
+                {
+                    GUILayout.EndHorizontal();
+                    GUILayout.BeginHorizontal();
+                }
+                if (GUILayout.Button(SkipChapterNames[i], i == skipChapter ? tabActiveStyle : tabStyle,
+                    GUILayout.Height(28)) && skipChapter != i)
+                {
+                    skipChapter = i;
+                    if (skipChapter == 5 && skipCategory == 1)
+                    {
+                        skipCategory = 0;
+                    }
+                }
+            }
+            GUILayout.EndHorizontal();
+
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < SkipCategoryNames.Length; i++)
+            {
+                if (GUILayout.Button(SkipCategoryNames[i], i == skipCategory ? tabActiveStyle : tabStyle,
+                    GUILayout.Height(26)))
+                {
+                    skipCategory = i;
+                }
+            }
+            GUILayout.EndHorizontal();
+
+            List<string> scenes = GetSkipScenes(sc);
+            GUILayout.Label(SkipChapterNames[skipChapter] + " · " + SkipCategoryNames[skipCategory]
+                + " · " + scenes.Count + " 个场景", dimStyle);
+            for (int i = 0; i < scenes.Count; i++)
+            {
+                string scene = scenes[i];
+                if (GUILayout.Button(scene, entryStyle, GUILayout.Height(26)))
+                {
+                    ActivateSkipScene(sc, scene);
+                }
+            }
+            if (scenes.Count == 0)
+            {
+                GUILayout.Label("该章节没有此分类的原生场景", dimStyle);
+            }
             GUILayout.EndScrollView();
+        }
+
+        private List<string> GetSkipScenes(GameStageCtrl sc)
+        {
+            List<string> scenes = new List<string>();
+            HashSet<string> unique = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            GameScenesHolder holder = Traverse.Create(sc).Field("gameScenesHolder")
+                .GetValue<GameScenesHolder>();
+            if (holder == null)
+            {
+                return scenes;
+            }
+            string prefix;
+            switch (skipChapter)
+            {
+                case 0: prefix = "level_1"; break;
+                case 1: prefix = "level_2"; break;
+                case 2: prefix = "level_3"; break;
+                case 3: prefix = "level_4"; break;
+                case 4: prefix = "level_5"; break;
+                case 5: prefix = "level_hidden"; break;
+                case 6: prefix = "level_iceCave"; break;
+                default: prefix = "level_ruin"; break;
+            }
+            if (skipCategory == 2)
+            {
+                AddSkipSceneField(scenes, unique, holder, prefix + "_boss");
+            }
+            else if (skipChapter == 5)
+            {
+                if (skipCategory == 0)
+                {
+                    AddSkipSceneField(scenes, unique, holder, "level_hidden_normal");
+                }
+            }
+            else
+            {
+                string category = skipCategory == 0 ? "_scenes_" : "_rooms_";
+                AddSkipSceneField(scenes, unique, holder, prefix + category + "LEFT");
+                AddSkipSceneField(scenes, unique, holder, prefix + category + "UP");
+                AddSkipSceneField(scenes, unique, holder, prefix + category + "DOWN");
+            }
+            return scenes;
+        }
+
+        private static void AddSkipSceneField(List<string> scenes, HashSet<string> unique,
+            GameScenesHolder holder, string fieldName)
+        {
+            FieldInfo field = typeof(GameScenesHolder).GetField(fieldName);
+            List<string> source = field != null ? field.GetValue(holder) as List<string> : null;
+            if (source == null)
+            {
+                return;
+            }
+            for (int i = 0; i < source.Count; i++)
+            {
+                string scene = source[i];
+                if (!string.IsNullOrEmpty(scene) && unique.Add(scene))
+                {
+                    scenes.Add(scene);
+                }
+            }
+        }
+
+        private void ActivateSkipScene(GameStageCtrl sc, string scene)
+        {
+            if (Traverse.Create(sc).Field("isStageChanging").GetValue<bool>())
+            {
+                SingleLog.Log.LogWarning("[SKIP] stage change already in progress");
+                return;
+            }
+            try
+            {
+                bool room = scene.IndexOf("room", StringComparison.OrdinalIgnoreCase) >= 0;
+                StageWay selected = null;
+                List<StageWay> ways = sc.cur_stage.exit_ways;
+                if (ways != null)
+                {
+                    for (int i = 0; i < ways.Count; i++)
+                    {
+                        if (ways[i] != null && ways[i].isRoomWay == room)
+                        {
+                            selected = ways[i];
+                            break;
+                        }
+                    }
+                    if (selected == null && ways.Count > 0)
+                    {
+                        selected = ways[0];
+                    }
+                }
+                if (selected == null)
+                {
+                    selected = sc.cur_stage.entry_way;
+                }
+                if (selected == null)
+                {
+                    SingleLog.Log.LogWarning("[SKIP] no usable stage way for " + scene);
+                    return;
+                }
+
+                StageLevel level = skipChapter <= 5 ? (StageLevel)skipChapter
+                    : skipChapter == 6 ? StageLevel.level_2 : StageLevel.level_3;
+                StageType type = skipChapter >= 6 ? StageType.DLC : StageType.Normal;
+                int stageIndex = skipCategory == 2 ? (skipChapter == 5 ? 2 : 10) : 0;
+                sc.setTestScene(scene, level, type, stageIndex);
+                sc.StageWayActive(selected);
+                SingleLog.Log.LogInfo("[SKIP] direct scene=" + scene + " level=" + level
+                    + " type=" + type + " stageIndex=" + stageIndex);
+                SetBrowser(false);
+            }
+            catch (System.Exception ex)
+            {
+                Traverse.Create(sc).Field("isTestScene").SetValue(false);
+                SingleLog.Log.LogWarning("[SKIP] direct scene failed: " + ex);
+            }
         }
 
         // === 调试开关 ===

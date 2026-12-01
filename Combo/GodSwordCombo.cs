@@ -573,6 +573,12 @@ namespace LostCastleDebug
                 {
                     continue;
                 }
+                AI_Boss_DeathSpiritFinal_MainBody dormantPhase =
+                    c.GetComponent<AI_Boss_DeathSpiritFinal_MainBody>();
+                if (dormantPhase != null && !dormantPhase.isStartAI)
+                {
+                    continue;
+                }
                 Vector3 pos = c.transform.position;
                 float dx = pos.x - center.x;
                 float dy = pos.y - center.y;

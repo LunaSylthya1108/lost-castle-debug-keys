@@ -1,6 +1,11 @@
 using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Reflection;
+using System.Reflection.Emit;
 using HarmonyLib;
 using Teran;
+using UnityEngine;
 
 namespace LostCastleDebug
 {
@@ -125,6 +130,121 @@ namespace LostCastleDebug
             if (hp > 0 && LunaticMode.Enabled && LunaticMode.MedicalLevel > 0)
             {
                 hp = UnityEngine.Mathf.Max(1, UnityEngine.Mathf.RoundToInt(hp * LunaticMode.FinalHealingMult));
+            }
+        }
+    }
+
+    /// <summary>斗争本能：在普通敌人 AI 初始化完成后缩短攻击与技能间隔。</summary>
+    [HarmonyPatch(typeof(MonsterAI), "Start")]
+    internal static class LunaticAggressionPatch
+    {
+        private static void Postfix(MonsterAI __instance)
+        {
+            if (LunaticMode.Enabled && LunaticMode.AggressionLevel > 0)
+            {
+                __instance.StartCoroutine(LunaticMode.ApplyAggressionNextFrame(__instance));
+            }
+            if (LunaticMode.Enabled && LunaticMode.NightmareVariantLevel > 0)
+            {
+                // 等派生 AI 的 Start 也结束后再判断 isCanSoulErosive；与原生入口通过实例 ID 去重。
+                __instance.StartCoroutine(LunaticMode.ForceNightmareVariant(__instance));
+            }
+        }
+    }
+
+    /// <summary>斗争本能：缩减各 Boss 的原生攻击/技能冷却字段。</summary>
+    [HarmonyPatch(typeof(BossAI), "Start")]
+    internal static class LunaticBossAggressionPatch
+    {
+        private static void Postfix(BossAI __instance)
+        {
+            if (LunaticMode.Enabled && LunaticMode.AggressionLevel > 0)
+            {
+                __instance.StartCoroutine(LunaticMode.ApplyBossAggressionNextFrame(__instance));
+            }
+        }
+    }
+
+    /// <summary>噩梦侵蚀：保留原生变体外观、属性与额外招式，强制通过变体判定。</summary>
+    [HarmonyPatch(typeof(MonsterAI), "DelayWaitSyncSeed")]
+    internal static class LunaticNightmareVariantPatch
+    {
+        private static bool Prefix(MonsterAI __instance, ref IEnumerator __result)
+        {
+            if (!LunaticMode.Enabled || LunaticMode.NightmareVariantLevel <= 0
+                || !__instance.isCanSoulErosive)
+            {
+                return true;
+            }
+            __result = LunaticMode.ForceNightmareVariant(__instance);
+            return false;
+        }
+    }
+
+    /// <summary>Boss 攻击决策中的目标距离按合约倍率折算，从而允许更远施法。</summary>
+    [HarmonyPatch]
+    internal static class LunaticBossSkillRangePatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            Type[] types = typeof(BossAI).Assembly.GetTypes();
+            for (int i = 0; i < types.Length; i++)
+            {
+                Type type = types[i];
+                if (type == typeof(BossAI) || !typeof(BossAI).IsAssignableFrom(type))
+                {
+                    continue;
+                }
+                MethodInfo[] methods = type.GetMethods(BindingFlags.Instance | BindingFlags.Public
+                    | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                for (int j = 0; j < methods.Length; j++)
+                {
+                    MethodInfo method = methods[j];
+                    if (!method.ContainsGenericParameters && method.GetMethodBody() != null
+                        && IsRangeDecisionMethod(method.Name))
+                    {
+                        yield return method;
+                    }
+                }
+            }
+        }
+
+        private static bool IsRangeDecisionMethod(string name)
+        {
+            if (name == "Update" || name == "ChoiceAttackMode"
+                || name.StartsWith("UpdateCast", StringComparison.Ordinal))
+            {
+                return true;
+            }
+            return name.StartsWith("Attack", StringComparison.Ordinal)
+                && name.IndexOf("Move", StringComparison.OrdinalIgnoreCase) < 0
+                && name.IndexOf("End", StringComparison.OrdinalIgnoreCase) < 0;
+        }
+
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions,
+            MethodBase __originalMethod)
+        {
+            MethodInfo scale = AccessTools.Method(typeof(LunaticMode), nameof(LunaticMode.ScaleBossRangeValue));
+            foreach (CodeInstruction instruction in instructions)
+            {
+                yield return instruction;
+                if (instruction.opcode != OpCodes.Call && instruction.opcode != OpCodes.Callvirt)
+                {
+                    continue;
+                }
+                MethodBase called = instruction.operand as MethodBase;
+                if (called == null)
+                {
+                    continue;
+                }
+                bool distance = called.DeclaringType == typeof(MyMath) && called.Name == "Distance";
+                bool abs = __originalMethod.Name != "Update" && called.DeclaringType == typeof(Mathf)
+                    && called.Name == "Abs" && called is MethodInfo
+                    && ((MethodInfo)called).ReturnType == typeof(float);
+                if (distance || abs)
+                {
+                    yield return new CodeInstruction(OpCodes.Call, scale);
+                }
             }
         }
     }

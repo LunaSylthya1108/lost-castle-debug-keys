@@ -1,4 +1,6 @@
 using System;
+using System.Collections;
+using HarmonyLib;
 using Teran;
 using UnityEngine;
 using UnityEngine.SceneManagement;
@@ -26,6 +28,8 @@ namespace LostCastleDebug
         private static readonly System.Collections.Generic.HashSet<int> exploded =
             new System.Collections.Generic.HashSet<int>();
         private static readonly System.Collections.Generic.HashSet<int> rewardedStages =
+            new System.Collections.Generic.HashSet<int>();
+        private static readonly System.Collections.Generic.HashSet<int> forcedNightmareVariants =
             new System.Collections.Generic.HashSet<int>();
 
         internal static bool Enabled
@@ -118,6 +122,14 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractMedicalLevel); }
         }
+        internal static int AggressionLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractAggressionLevel); }
+        }
+        internal static int NightmareVariantLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractNightmareVariantLevel, 1); }
+        }
         internal static int RiskPoints
         {
             get
@@ -125,10 +137,11 @@ namespace LostCastleDebug
                 return HpLevel + AtkLevel + SpeedLevel + WeakLevel + CorrodeLevel
                     + ArmorLevel + PrecisionLevel + FragileLevel
                     + FrenzyLevel + TimeLimitLevel + EliteLevel + BurdenLevel
-                    + ReflectLevel + SuicideLevel + BarrenLevel + CooldownLevel + MedicalLevel;
+                    + ReflectLevel + SuicideLevel + BarrenLevel + CooldownLevel + MedicalLevel
+                    + AggressionLevel + NightmareVariantLevel;
             }
         }
-        internal const int MaxRisk = 83;
+        internal const int MaxRisk = 89;
 
         /// <summary>按总风险折算合约评级；SSS 始终只在达到当前风险上限时出现。</summary>
         internal static string RiskRating
@@ -194,6 +207,25 @@ namespace LostCastleDebug
         internal static float FinalHealingMult
         {
             get { return Mathf.Max(0.25f, 1f - 0.15f * MedicalLevel); }
+        }
+        /// <summary>斗争本能：敌方攻击与技能冷却间隔倍率。</summary>
+        internal static float FinalEnemyAttackIntervalMult
+        {
+            get { return Mathf.Max(0.3f, 1f - 0.1f * AggressionLevel); }
+        }
+        /// <summary>按前后摇缩减比例换算动画速度。</summary>
+        internal static float FinalEnemyAttackAnimFactor
+        {
+            get { return 1f / Mathf.Max(0.35f, 1f - 0.08f * AggressionLevel); }
+        }
+        internal static float BossSkillRangeMult
+        {
+            get { return 1f + 0.15f * AggressionLevel; }
+        }
+
+        internal static float ScaleBossRangeValue(float value)
+        {
+            return Enabled && AggressionLevel > 0 ? value / BossSkillRangeMult : value;
         }
 
         /// <summary>每秒执行一次合约效果。</summary>
@@ -297,6 +329,7 @@ namespace LostCastleDebug
             exploded.Clear();
             eliteApplied.Clear();
             rewardedStages.Clear();
+            forcedNightmareVariants.Clear();
             timeRemaining = 0f;
             timeLimitCachedLevel = -1;
             timePenaltyHp = 0;
@@ -314,6 +347,7 @@ namespace LostCastleDebug
             }
             exploded.Clear();
             eliteApplied.Clear();
+            forcedNightmareVariants.Clear();
             timeRemaining = 0f;
             timeLimitCachedLevel = -1;
         }
@@ -621,6 +655,10 @@ namespace LostCastleDebug
                     m.moveSpeed_factor *= (1f + add);
                     m.multiplyAnimSpeedFactor(1f + add);
                 }
+                if (AggressionLevel > 0)
+                {
+                    m.multiplyAnimSpeedFactor(FinalEnemyAttackAnimFactor);
+                }
                 float armor = FinalEnemyArmorMult;
                 if (armor > 1f)
                 {
@@ -668,6 +706,125 @@ namespace LostCastleDebug
             catch (Exception ex)
             {
                 SingleLog.Log.LogWarning("[LUNATIC] elite tint failed: " + ex.Message);
+            }
+        }
+
+        /// <summary>等原生 Start 完成后再缩减攻击间隔，避免被各 AI 的初始化覆盖。</summary>
+        internal static IEnumerator ApplyAggressionNextFrame(MonsterAI ai)
+        {
+            yield return new WaitForEndOfFrame();
+            if (!Enabled || AggressionLevel <= 0 || ai == null)
+            {
+                yield break;
+            }
+            float factor = FinalEnemyAttackIntervalMult;
+            Traverse traverse = Traverse.Create(ai);
+            ai.attack_rate *= factor;
+            float skillRate = traverse.Field("skill_rate").GetValue<float>();
+            traverse.Field("skill_rate").SetValue(skillRate * factor);
+            float attackTimer = traverse.Field("attack_timer").GetValue<float>();
+            float skillTimer = traverse.Field("skill_timer").GetValue<float>();
+            traverse.Field("attack_timer").SetValue(Mathf.Min(attackTimer, ai.attack_rate));
+            traverse.Field("skill_timer").SetValue(Mathf.Min(skillTimer, skillRate * factor));
+            ScaleAttackIntervals(ai, factor);
+        }
+
+        internal static IEnumerator ApplyBossAggressionNextFrame(BossAI ai)
+        {
+            yield return new WaitForEndOfFrame();
+            if (!Enabled || AggressionLevel <= 0 || ai == null)
+            {
+                yield break;
+            }
+            ScaleAttackIntervals(ai, FinalEnemyAttackIntervalMult);
+            SingleLog.Log.LogInfo("[LUNATIC] aggression " + ai.GetType().Name
+                + " interval=x" + FinalEnemyAttackIntervalMult.ToString("F2")
+                + " range=x" + BossSkillRangeMult.ToString("F2"));
+        }
+
+        private static void ScaleAttackIntervals(Component ai, float factor)
+        {
+            System.Reflection.FieldInfo[] fields = ai.GetType().GetFields(
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.NonPublic);
+            for (int i = 0; i < fields.Length; i++)
+            {
+                System.Reflection.FieldInfo field = fields[i];
+                if (field.FieldType != typeof(float))
+                {
+                    continue;
+                }
+                string name = field.Name.ToLowerInvariant();
+                bool offensive = name.Contains("attack") || name.Contains("atk")
+                    || name.Contains("skill") || name.Contains("cast");
+                bool interval = name.EndsWith("interval", StringComparison.Ordinal)
+                    || name.EndsWith("attackcd", StringComparison.Ordinal)
+                    || name.EndsWith("attacktime", StringComparison.Ordinal)
+                    || name.EndsWith("_attack_time", StringComparison.Ordinal);
+                if (!offensive || !interval)
+                {
+                    continue;
+                }
+                float value = (float)field.GetValue(ai);
+                if (value > 0f)
+                {
+                    field.SetValue(ai, value * factor);
+                }
+            }
+        }
+
+        /// <summary>沿用原生 soulErosion 初始化，但跳过噩梦难度与 20% 随机判定。</summary>
+        internal static IEnumerator ForceNightmareVariant(MonsterAI ai)
+        {
+            if (ai == null || !Enabled || NightmareVariantLevel <= 0)
+            {
+                yield break;
+            }
+            yield return new WaitForEndOfFrame();
+            if (ai == null || !Enabled || NightmareVariantLevel <= 0 || !ai.isCanSoulErosive)
+            {
+                yield break;
+            }
+            if (!forcedNightmareVariants.Add(ai.GetInstanceID()))
+            {
+                yield break;
+            }
+            Traverse traverse = Traverse.Create(ai);
+            Monster monster = traverse.Field("monster").GetValue<Monster>();
+            SingleLog.Log.LogInfo("[LUNATIC] nightmare variant queued " + ai.name
+                + " ai=" + ai.GetType().Name);
+            while (ai != null && monster != null && monster.Sync_Seed == 0)
+            {
+                yield return new WaitForSeconds(0.1f);
+            }
+            if (ai == null || monster == null || !Enabled || NightmareVariantLevel <= 0
+                || !ai.isCanSoulErosive)
+            {
+                yield break;
+            }
+            try
+            {
+                traverse.Field("m_isSoulErosion").SetValue(true);
+                monster.MaxEstimatespeed = 6f;
+                Transform[] children = ai.GetComponentsInChildren<Transform>(true);
+                for (int i = 0; i < children.Length; i++)
+                {
+                    Transform child = children[i];
+                    if (child != null && child.name.IndexOf("soulErosion", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        child.gameObject.SetActive(true);
+                    }
+                }
+                IEnumerator nativeParameter = traverse.Method("SetSoulErosionParameterDelay").GetValue<IEnumerator>();
+                if (nativeParameter != null)
+                {
+                    ai.StartCoroutine(nativeParameter);
+                }
+                SingleLog.Log.LogInfo("[LUNATIC] nightmare variant " + ai.name);
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] nightmare variant failed: " + ex.Message);
             }
         }
 
