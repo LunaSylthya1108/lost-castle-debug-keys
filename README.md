@@ -16,7 +16,7 @@
 | **敌人血条** | ✅ 开 | 在小怪与 Boss 脚下显示血条与 当前生命/最大生命；友军、死亡及镜头外单位不显示 |
 | **God/Holy Sword 强化连段** | ✅ 开 | 保留武器原生技能，随后追加处决、圣剑、剑雨与 25 发范围魔爆；技能期间获得星钢系列原生「不朽守护」，连段结束即移除 |
 | **Holy Sword 属性强化** | ✅ 开 | 保留单手剑分类、原技能和动画；属性对齐 God Sword 强化预设：攻击 150、防御 80、暴击 90、冷却缩减 60、移速 20，正常掉落与调试生成均生效 |
-| **挑战者大剑狂暴** | ✅ 开 | 仅手持 God Sword 时自动附加狂暴：伤害/移速/攻速提升 + 光环特效，换武器/死亡自动撤销 |
+| **God/Holy Sword 狂暴** | ✅ 开 | 手持 God Sword 或 Holy Sword 时自动附加狂暴：伤害/移速/攻速提升 + 光环特效，换武器/死亡自动撤销 |
 | **炼狱模式** | ✅ 开 | 比噩梦更狠：敌人生命 ×3、速度 +40%、伤害 ×1.5，玩家伤害 ×0.7；每次清房保底掉落 4 个普通黄金宝箱（`goldenChest`，非黄金大宝箱）与 1 个随机被动 |
 | **噩梦 NPC 联动** | ✅ 开 | 在噩梦祭坛/NPC 选择噩梦时自动开启炼狱模式 |
 | **危机合约** | ✅ 可调 | 19 条可叠加词条（0~5 级，时限 0~3、噩梦侵蚀 0~1），总风险 89，独立合约界面 |
@@ -92,7 +92,7 @@ dist/LostCastleDebug.dll        编译产物
 | `Debug` | `ArmorSpeed` | `false` | 强制护甲移速（UI 显示层） |
 | `Debug` | `ArmorMoveSpeedOverride` | `-1.0` | 实际 MoveSpeed，-1 关闭，建议 `5.0` |
 | `Debug` | `GodSwordCombo` | `true` | God/Holy Sword 原生技能后的强化连段 |
-| `Debug` | `GodSwordBerserk` | `true` | 持挑战者大剑时附加狂暴 |
+| `Debug` | `GodSwordBerserk` | `true` | 持 God Sword 或 Holy Sword 时附加狂暴 |
 | `Debug` | `GodSwordBerserkDamage` | `1.5` | 狂暴伤害倍率（1.5 = +50%） |
 | `Debug` | `GodSwordBerserkSpeed` | `0.3` | 狂暴速度加成（0.3 = +30%） |
 | `Debug` | `MaxStatOverride` | `true` | F9 属性刷满 |
