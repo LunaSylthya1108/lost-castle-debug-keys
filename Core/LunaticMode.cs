@@ -31,6 +31,12 @@ namespace LostCastleDebug
             new System.Collections.Generic.HashSet<int>();
         private static readonly System.Collections.Generic.HashSet<int> forcedNightmareVariants =
             new System.Collections.Generic.HashSet<int>();
+        private static readonly System.Collections.Generic.HashSet<int> inheritedBoarVariants =
+            new System.Collections.Generic.HashSet<int>();
+        private static readonly System.Collections.Generic.HashSet<int> revivedSteelArmors =
+            new System.Collections.Generic.HashSet<int>();
+        private static int steelReinforcementSceneVersion;
+        internal const string BoarReplacementMarker = "LC_UPPER_ZOMBIE_BOAR";
 
         internal static bool Enabled
         {
@@ -130,6 +136,46 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractNightmareVariantLevel, 1); }
         }
+        internal static int EvolutionLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractEvolutionLevel); }
+        }
+        internal static int EvolutionChancePercent
+        {
+            get { return EvolutionLevel >= 5 ? 100 : EvolutionLevel * 15; }
+        }
+        internal static int SteelEliteLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSteelEliteLevel, 1); }
+        }
+        internal static int SteelReinforcementLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSteelReinforcementLevel, 1); }
+        }
+        internal static int SteelHpLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSteelHpLevel); }
+        }
+        internal static int SteelSpeedLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSteelSpeedLevel, 1); }
+        }
+        internal static int SteelAttackLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSteelAttackLevel); }
+        }
+        internal static int SteelReviveLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSteelReviveLevel, 1); }
+        }
+        internal static int SteelToughnessLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSteelToughnessLevel); }
+        }
+        internal static int SteelAttackSpeedLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSteelAttackSpeedLevel); }
+        }
         internal static int RiskPoints
         {
             get
@@ -138,10 +184,12 @@ namespace LostCastleDebug
                     + ArmorLevel + PrecisionLevel + FragileLevel
                     + FrenzyLevel + TimeLimitLevel + EliteLevel + BurdenLevel
                     + ReflectLevel + SuicideLevel + BarrenLevel + CooldownLevel + MedicalLevel
-                    + AggressionLevel + NightmareVariantLevel;
+                    + AggressionLevel + NightmareVariantLevel + EvolutionLevel
+                    + SteelEliteLevel + SteelReinforcementLevel + SteelHpLevel + SteelSpeedLevel
+                    + SteelAttackLevel + SteelReviveLevel + SteelToughnessLevel + SteelAttackSpeedLevel;
             }
         }
-        internal const int MaxRisk = 89;
+        internal const int MaxRisk = 118;
 
         /// <summary>按总风险折算合约评级；SSS 始终只在达到当前风险上限时出现。</summary>
         internal static string RiskRating
@@ -226,6 +274,268 @@ namespace LostCastleDebug
         internal static float ScaleBossRangeValue(float value)
         {
             return Enabled && AggressionLevel > 0 ? value / BossSkillRangeMult : value;
+        }
+
+        /// <summary>在原生实例化前选择上位 prefab；仅对词条指定的下位怪投掷概率。</summary>
+        internal static bool TryGetUpperReplacement(string source, out string target)
+        {
+            target = source;
+            if (!Enabled || EvolutionLevel <= 0)
+            {
+                return false;
+            }
+            string[] choices;
+            switch (source)
+            {
+                case "goblin_rogue":
+                    choices = new[] { "goblin_berserker" };
+                    break;
+                case "skull":
+                case "skull_armed":
+                    choices = new[] { "skull_bronzeGuard", "skull_soldier_sword", "skull_soldier_axe" };
+                    break;
+                case "ghostInArms":
+                    choices = new[] { "demonArmor_spear", "demonArmor_sword" };
+                    break;
+                case "zombie_boar":
+                    choices = new[] { "skull_boarRider" };
+                    break;
+                case "orthrus_s":
+                    choices = new[] { "orthrus" };
+                    break;
+                case "demon_soldier":
+                    choices = new[] { "demonZealot" };
+                    break;
+                default:
+                    return false;
+            }
+            if (EvolutionLevel < 5 && UnityEngine.Random.value >= 0.15f * EvolutionLevel)
+            {
+                return false;
+            }
+            target = choices[UnityEngine.Random.Range(0, choices.Length)];
+            return true;
+        }
+
+        /// <summary>替换正常房间的场景预置怪；保留原生父节点，避免影响清房遍历。</summary>
+        internal static bool TryReplaceSceneMonster(MonsterAI ai)
+        {
+            if (ai == null || !Enabled || EvolutionLevel <= 0 || !Photon.Pun.PhotonNetwork.IsMasterClient)
+            {
+                return false;
+            }
+            string source = NormalizeSceneMonsterName(ai.gameObject.name);
+            string target;
+            if (!TryGetUpperReplacement(source, out target))
+            {
+                return false;
+            }
+            try
+            {
+                Transform oldTransform = ai.transform;
+                Transform parent = oldTransform.parent;
+                int siblingIndex = oldTransform.GetSiblingIndex();
+                object[] data = source == "zombie_boar" && target == "skull_boarRider"
+                    ? AddBoarReplacementMarker(null)
+                    : null;
+                GameObject upper = Photon.Pun.PhotonNetwork.InstantiateRoomObject(
+                    target, oldTransform.position, oldTransform.rotation, 0, data);
+                if (upper == null)
+                {
+                    return false;
+                }
+                if (parent != null)
+                {
+                    upper.transform.SetParent(parent, true);
+                    upper.transform.SetSiblingIndex(siblingIndex);
+                }
+                Photon.Pun.PhotonNetwork.Destroy(ai.gameObject);
+                SingleLog.Log.LogInfo("[LUNATIC] upper replacement scene " + source + " -> " + target
+                    + " level=" + EvolutionLevel);
+                return true;
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] scene upper replacement failed: " + source
+                    + " -> " + target + " : " + ex.Message);
+                return false;
+            }
+        }
+
+        private static string NormalizeSceneMonsterName(string name)
+        {
+            string normalized = name.Replace("(Clone)", "").Trim();
+            int suffix = normalized.LastIndexOf(" (", System.StringComparison.Ordinal);
+            if (suffix > 0 && normalized.EndsWith(")"))
+            {
+                string number = normalized.Substring(suffix + 2, normalized.Length - suffix - 3);
+                int ignored;
+                if (int.TryParse(number, out ignored))
+                {
+                    normalized = normalized.Substring(0, suffix);
+                }
+            }
+            return normalized;
+        }
+
+        internal static bool IsDemonArmor(Component component)
+        {
+            if (component == null)
+            {
+                return false;
+            }
+            string name = NormalizeSceneMonsterName(component.gameObject.name);
+            return name == "demonArmor_spear" || name == "demonArmor_sword";
+        }
+
+        /// <summary>把野猪替换来源附带在 Photon 实例化数据中，保证联机端也能继承噩梦外观。</summary>
+        internal static object[] AddBoarReplacementMarker(object[] data)
+        {
+            int length = data != null ? data.Length : 0;
+            for (int i = 0; i < length; i++)
+            {
+                if (data[i] is string && (string)data[i] == BoarReplacementMarker)
+                {
+                    return data;
+                }
+            }
+            object[] marked = new object[length + 1];
+            if (length > 0)
+            {
+                System.Array.Copy(data, marked, length);
+            }
+            marked[length] = BoarReplacementMarker;
+            return marked;
+        }
+
+        internal static void OnUpperReplacementSpawn(MonsterAI ai)
+        {
+            if (!(ai is AI_Skull_Rider))
+            {
+                return;
+            }
+            Photon.Pun.PhotonView view = ai.GetComponent<Photon.Pun.PhotonView>();
+            object[] data = view != null ? view.InstantiationData : null;
+            bool marked = false;
+            for (int i = 0; data != null && i < data.Length; i++)
+            {
+                if (data[i] is string && (string)data[i] == BoarReplacementMarker)
+                {
+                    marked = true;
+                    break;
+                }
+            }
+            if (marked && inheritedBoarVariants.Add(ai.GetInstanceID()))
+            {
+                ai.StartCoroutine(InheritBoarNightmare(ai));
+            }
+        }
+
+        /// <summary>替换自僵尸野猪时，按原生规则让骑士座下的野猪保留噩梦变体。</summary>
+        private static IEnumerator InheritBoarNightmare(MonsterAI ai)
+        {
+            Monster monster = null;
+            while (ai != null)
+            {
+                monster = Traverse.Create(ai).Field("monster").GetValue<Monster>();
+                if (monster != null && monster.Sync_Seed != 0)
+                {
+                    break;
+                }
+                yield return new WaitForSeconds(0.1f);
+            }
+            if (ai == null || monster == null)
+            {
+                yield break;
+            }
+
+            bool nightmare = Enabled && NightmareVariantLevel > 0;
+            DDSystem dd = DDSystem.Instance;
+            if (!nightmare && dd != null && dd.stageCtrl != null && dd.stageCtrl.level == StageLevel.level_5)
+            {
+                nightmare = true;
+            }
+            if (!nightmare && GameDifficultyMode.getSingleton() != null
+                && GameDifficultyMode.getSingleton().Mode == GameDifficultyMode.DifficultyMode.Nightmare)
+            {
+                UnityEngine.Random.State state = UnityEngine.Random.state;
+                UnityEngine.Random.InitState(monster.Sync_Seed);
+                nightmare = UnityEngine.Random.Range(0, 100) < 20;
+                UnityEngine.Random.state = state;
+            }
+            if (!nightmare)
+            {
+                yield break;
+            }
+
+            try
+            {
+                int partCount = AttachInheritedBoarNightmareParts(ai);
+                if (partCount == 0)
+                {
+                    SingleLog.Log.LogWarning("[LUNATIC] inherited boar nightmare parts missing");
+                    yield break;
+                }
+                Traverse traverse = Traverse.Create(ai);
+                traverse.Field("m_isSoulErosion").SetValue(true);
+                monster.MaxEstimatespeed = 6f;
+                IEnumerator nativeParameter = traverse.Method("SetSoulErosionParameterDelay").GetValue<IEnumerator>();
+                if (nativeParameter != null)
+                {
+                    ai.StartCoroutine(nativeParameter);
+                }
+                SingleLog.Log.LogInfo("[LUNATIC] inherited boar nightmare " + ai.name
+                    + " parts=" + partCount);
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] inherited boar nightmare failed: " + ex.Message);
+            }
+        }
+
+        private static int AttachInheritedBoarNightmareParts(MonsterAI ai)
+        {
+            GameObject source = Resources.Load<GameObject>("zombie_boar");
+            Transform body = ai.transform.Find("noumenon/body");
+            Transform head = ai.transform.Find("noumenon/body/head");
+            if (source == null || body == null || head == null)
+            {
+                return 0;
+            }
+            int count = 0;
+            Transform[] children = source.GetComponentsInChildren<Transform>(true);
+            for (int i = 0; i < children.Length; i++)
+            {
+                Transform child = children[i];
+                string name = child.name;
+                if (name.IndexOf("soulEro", System.StringComparison.OrdinalIgnoreCase) < 0)
+                {
+                    continue;
+                }
+                Transform parent = name.IndexOf("body", System.StringComparison.OrdinalIgnoreCase) >= 0
+                    ? body
+                    : name.IndexOf("head", System.StringComparison.OrdinalIgnoreCase) >= 0 ? head : null;
+                if (parent == null)
+                {
+                    continue;
+                }
+                Transform existing = parent.Find(name);
+                if (existing != null)
+                {
+                    existing.gameObject.SetActive(true);
+                    count++;
+                    continue;
+                }
+                GameObject clone = UnityEngine.Object.Instantiate(child.gameObject, parent);
+                clone.name = name;
+                Transform cloneTransform = clone.transform;
+                cloneTransform.localPosition = child.localPosition;
+                cloneTransform.localRotation = child.localRotation;
+                cloneTransform.localScale = child.localScale;
+                clone.SetActive(true);
+                count++;
+            }
+            return count;
         }
 
         /// <summary>每秒执行一次合约效果。</summary>
@@ -330,6 +640,9 @@ namespace LostCastleDebug
             eliteApplied.Clear();
             rewardedStages.Clear();
             forcedNightmareVariants.Clear();
+            inheritedBoarVariants.Clear();
+            revivedSteelArmors.Clear();
+            steelReinforcementSceneVersion++;
             timeRemaining = 0f;
             timeLimitCachedLevel = -1;
             timePenaltyHp = 0;
@@ -340,6 +653,7 @@ namespace LostCastleDebug
         /// <summary>换关时重置限时与一次性状态；时限扣掉的血量留到下一个房间恢复。</summary>
         internal static void OnSceneChanged()
         {
+            steelReinforcementSceneVersion++;
             if (timePenaltyHp > 0)
             {
                 pendingRoomHeal += timePenaltyHp;
@@ -348,8 +662,109 @@ namespace LostCastleDebug
             exploded.Clear();
             eliteApplied.Clear();
             forcedNightmareVariants.Clear();
+            inheritedBoarVariants.Clear();
+            revivedSteelArmors.Clear();
             timeRemaining = 0f;
             timeLimitCachedLevel = -1;
+            if (Enabled && SteelReinforcementLevel > 0 && Photon.Pun.PhotonNetwork.IsMasterClient)
+            {
+                DebugPlugin.Instance.StartCoroutine(SpawnSteelReinforcements(
+                    SceneManager.GetActiveScene().name, steelReinforcementSceneVersion));
+            }
+        }
+
+        /// <summary>钢甲：每个实际战斗房间加载完成后，在区域内生成两个随机类型的恶灵铠甲。</summary>
+        private static IEnumerator SpawnSteelReinforcements(string sceneName, int version)
+        {
+            GameStage stage = null;
+            float timeoutAt = Time.unscaledTime + 15f;
+            while (version == steelReinforcementSceneVersion && Time.unscaledTime < timeoutAt)
+            {
+                if (CurrentSceneName() != sceneName)
+                {
+                    yield break;
+                }
+                DDSystem dd = DDSystem.Instance;
+                if (dd != null && dd.stageCtrl != null && dd.stageCtrl.cur_stage != null
+                    && dd.stageCtrl.isEveryClientsLoadSceneOver)
+                {
+                    stage = dd.stageCtrl.cur_stage;
+                    break;
+                }
+                yield return new WaitForSeconds(0.1f);
+            }
+            if (stage == null || version != steelReinforcementSceneVersion
+                || !Enabled || SteelReinforcementLevel <= 0
+                || stage.entry_way == null || !HasNativeCombatants(stage))
+            {
+                yield break;
+            }
+
+            float minX = stage.camera_min_x + 1f;
+            float maxX = stage.camera_max_x - 1f;
+            float minY = stage.camera_min_y + 0.5f;
+            float maxY = stage.up_ground_y - 0.5f;
+            if (maxX < minX)
+            {
+                minX = stage.camera_min_x;
+                maxX = stage.camera_max_x;
+            }
+            if (maxY < minY)
+            {
+                minY = stage.camera_min_y;
+                maxY = stage.up_ground_y;
+            }
+            int spawned = 0;
+            Vector3 previous = Vector3.zero;
+            for (int i = 0; i < 2; i++)
+            {
+                Vector3 position = Vector3.zero;
+                for (int attempt = 0; attempt < 12; attempt++)
+                {
+                    position = new Vector3(UnityEngine.Random.Range(minX, maxX),
+                        UnityEngine.Random.Range(minY, maxY), 0f);
+                    if (i == 0 || Vector3.Distance(position, previous) >= 2f)
+                    {
+                        break;
+                    }
+                }
+                previous = position;
+                string prefabName = UnityEngine.Random.value < 0.5f
+                    ? "demonArmor_spear" : "demonArmor_sword";
+                EntityToken token = new EntityToken();
+                token.sync_seed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
+                GameObject armor = PunGameLobbyCtrl.InstantiateMasterObject(
+                    prefabName, position, Quaternion.identity, 0, token.data);
+                if (armor == null)
+                {
+                    continue;
+                }
+                armor.SetActive(true);
+                if (stage.monster_layer != null)
+                {
+                    armor.transform.SetParent(stage.monster_layer, true);
+                }
+                armor.transform.position = position;
+                spawned++;
+                SingleLog.Log.LogInfo("[LUNATIC] steel reinforcement " + prefabName
+                    + " scene=" + sceneName + " pos=" + position);
+            }
+            SingleLog.Log.LogInfo("[LUNATIC] steel reinforcements spawned " + spawned
+                + "/2 scene=" + sceneName);
+        }
+
+        private static bool HasNativeCombatants(GameStage stage)
+        {
+            if (stage.GetComponent<BossStageCtrl>() != null)
+            {
+                return true;
+            }
+            if (stage.monster_layer == null)
+            {
+                return false;
+            }
+            Monster[] monsters = stage.monster_layer.GetComponentsInChildren<Monster>(true);
+            return monsters.Length > 0;
         }
 
         /// <summary>进入下一个房间后，把上个房间因超时损失的生命补回（不超过上限）。</summary>
@@ -567,6 +982,47 @@ namespace LostCastleDebug
             return UnityEngine.Random.value < 0.12f * lv;
         }
 
+        /// <summary>钢甲：第一次 MonsterDie 前恢复生命并跳过死亡 RPC，第二次完全放行。</summary>
+        internal static bool TryReviveSteelArmor(Monster m)
+        {
+            if (!Enabled || SteelReviveLevel <= 0 || !IsDemonArmor(m))
+            {
+                return false;
+            }
+            int id = m.GetInstanceID();
+            if (!revivedSteelArmors.Add(id))
+            {
+                return false;
+            }
+            try
+            {
+                var pi = m.propertiesInspector;
+                if (pi == null)
+                {
+                    revivedSteelArmors.Remove(id);
+                    return false;
+                }
+                pi.CurrentHp = Mathf.Max(1, pi.maxHp);
+                m.isHadDead = false;
+                m.IsAlive = true;
+                Traverse.Create(m).Field("m_beAttackedHardValue").SetValue(m.m_beAttackedHardValueBase);
+                Traverse.Create(m).Field("m_FellDownHardValue").SetValue(0);
+                MonsterAnim armorAnim = m.GetComponent<MonsterAnim>();
+                if (armorAnim != null)
+                {
+                    armorAnim.SetIntParament("isDead", 0);
+                    armorAnim.ForceToIdle(0.1f);
+                }
+                SingleLog.Log.LogInfo("[LUNATIC] steel armor revived " + m.name
+                    + " hp=" + pi.CurrentHp);
+            }
+            catch (Exception ex)
+            {
+                SingleLog.Log.LogWarning("[LUNATIC] steel armor revive failed: " + ex.Message);
+            }
+            return true;
+        }
+
         /// <summary>自爆合约：敌人死亡时对周围英雄造成伤害。</summary>
         internal static void OnMonsterDied(Monster m)
         {
@@ -649,6 +1105,29 @@ namespace LostCastleDebug
                 pi.maxHp = hp;
                 pi.CurrentHp = hp;
 
+                bool steelArmor = IsDemonArmor(m);
+                if (steelArmor && SteelHpLevel > 0)
+                {
+                    hp = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * (1f + 0.4f * SteelHpLevel)));
+                    pi.maxHp = hp;
+                    pi.CurrentHp = hp;
+                }
+                if (steelArmor && SteelAttackLevel > 0)
+                {
+                    pi.attack = Mathf.Max(1, Mathf.RoundToInt(pi.attack * (1f + 0.3f * SteelAttackLevel)));
+                }
+                if (steelArmor && SteelSpeedLevel > 0)
+                {
+                    m.moveSpeed_factor *= 2f;
+                }
+                if (steelArmor && SteelToughnessLevel > 0)
+                {
+                    int toughness = 200 * SteelToughnessLevel;
+                    m.m_beAttackedHardValueBase = toughness;
+                    Traverse.Create(m).Field("m_beAttackedHardValue").SetValue(toughness);
+                    Traverse.Create(m).Field("m_FellDownHardValue").SetValue(0);
+                }
+
                 float add = FinalSpeedAdd;
                 if (add > 0f)
                 {
@@ -666,7 +1145,9 @@ namespace LostCastleDebug
                 }
 
                 int eliteLv = EliteLevel;
-                if (eliteLv > 0 && !m.m_isBoss && UnityEngine.Random.value < 0.08f * eliteLv)
+                bool makeElite = !m.m_isBoss && ((steelArmor && SteelEliteLevel > 0)
+                    || (eliteLv > 0 && UnityEngine.Random.value < 0.08f * eliteLv));
+                if (makeElite)
                 {
                     if (eliteApplied.Add(m.GetInstanceID()))
                     {
@@ -713,11 +1194,13 @@ namespace LostCastleDebug
         internal static IEnumerator ApplyAggressionNextFrame(MonsterAI ai)
         {
             yield return new WaitForEndOfFrame();
-            if (!Enabled || AggressionLevel <= 0 || ai == null)
+            bool steelHaste = ai != null && IsDemonArmor(ai) && SteelAttackSpeedLevel > 0;
+            if (!Enabled || ai == null || (AggressionLevel <= 0 && !steelHaste))
             {
                 yield break;
             }
-            float factor = FinalEnemyAttackIntervalMult;
+            float steelIntervalFactor = steelHaste ? 1f - 0.1f * SteelAttackSpeedLevel : 1f;
+            float factor = FinalEnemyAttackIntervalMult * steelIntervalFactor;
             Traverse traverse = Traverse.Create(ai);
             ai.attack_rate *= factor;
             float skillRate = traverse.Field("skill_rate").GetValue<float>();
@@ -727,6 +1210,17 @@ namespace LostCastleDebug
             traverse.Field("attack_timer").SetValue(Mathf.Min(attackTimer, ai.attack_rate));
             traverse.Field("skill_timer").SetValue(Mathf.Min(skillTimer, skillRate * factor));
             ScaleAttackIntervals(ai, factor);
+            if (steelHaste)
+            {
+                Monster armor = ai.GetComponent<Monster>();
+                float animationFactor = 1f / Mathf.Max(0.1f, steelIntervalFactor);
+                if (armor != null)
+                {
+                    armor.multiplyAnimSpeedFactor(animationFactor);
+                }
+                SingleLog.Log.LogInfo("[LUNATIC] steel attack haste " + ai.name
+                    + " interval=x" + factor.ToString("F2") + " anim=x" + animationFactor.ToString("F2"));
+            }
         }
 
         internal static IEnumerator ApplyBossAggressionNextFrame(BossAI ai)

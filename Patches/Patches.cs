@@ -155,6 +155,73 @@ namespace LostCastleDebug
 
 
 
+    /// <summary>调试开关：允许同名被动通过拾取检查，不再被原生合并或升级流程吞掉。</summary>
+    [HarmonyPatch(typeof(BagSystem), "PickupCheck")]
+    internal static class RepeatPassivePickupCheckPatch
+    {
+        private static bool Prefix(Item item, ref bool __result)
+        {
+            Props props = item as Props;
+            if (DebugPlugin.RepeatPassivePickupEnabled == null
+                || !DebugPlugin.RepeatPassivePickupEnabled.Value
+                || props == null || (int)props.props_type != 1)
+            {
+                return true;
+            }
+            __result = true;
+            return false;
+        }
+    }
+
+
+
+    /// <summary>调试开关：重复被动作为独立实例加入 passive_props，使原生逐实例属性计算叠加。</summary>
+    [HarmonyPatch(typeof(BagSystem), "IsHasPassProps")]
+    internal static class RepeatPassiveDedupPatch
+    {
+        private static bool Prefix(Props props, ref bool __result)
+        {
+            if (DebugPlugin.RepeatPassivePickupEnabled == null
+                || !DebugPlugin.RepeatPassivePickupEnabled.Value
+                || props == null || (int)props.props_type != 1)
+            {
+                return true;
+            }
+            __result = false;
+            return false;
+        }
+    }
+
+
+
+    [HarmonyPatch(typeof(BagSystem), "PickupItem")]
+    internal static class PassiveStackTracePatch
+    {
+        private static void Postfix(BagSystem __instance, Item item)
+        {
+            Props props = item as Props;
+            if (DebugPlugin.RepeatPassivePickupEnabled == null
+                || !DebugPlugin.RepeatPassivePickupEnabled.Value
+                || props == null || (int)props.props_type != 1
+                || __instance.passive_props == null)
+            {
+                return;
+            }
+            int count = 0;
+            for (int i = 0; i < __instance.passive_props.Count; i++)
+            {
+                Props owned = __instance.passive_props[i];
+                if (owned != null && owned.itemName == props.itemName)
+                {
+                    count++;
+                }
+            }
+            SingleLog.Log.LogInfo("[PASSIVE] " + props.itemName + " instances=" + count);
+        }
+    }
+
+
+
     internal static class MonsterDieTracePatch
     {
         

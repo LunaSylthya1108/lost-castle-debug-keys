@@ -105,11 +105,22 @@ namespace LostCastleDebug
         internal static ConfigEntry<int> ContractMedicalLevel;
         internal static ConfigEntry<int> ContractAggressionLevel;
         internal static ConfigEntry<int> ContractNightmareVariantLevel;
+        internal static ConfigEntry<int> ContractEvolutionLevel;
+        internal static ConfigEntry<int> ContractSteelEliteLevel;
+        internal static ConfigEntry<int> ContractSteelReinforcementLevel;
+        internal static ConfigEntry<int> ContractSteelHpLevel;
+        internal static ConfigEntry<int> ContractSteelSpeedLevel;
+        internal static ConfigEntry<int> ContractSteelAttackLevel;
+        internal static ConfigEntry<int> ContractSteelReviveLevel;
+        internal static ConfigEntry<int> ContractSteelToughnessLevel;
+        internal static ConfigEntry<int> ContractSteelAttackSpeedLevel;
         internal static ConfigEntry<bool> MaxStatOverrideEnabled;
         internal static ConfigEntry<bool> BossForceExitEnabled;
         internal static ConfigEntry<float> BossExitOffsetX;
         internal static ConfigEntry<bool> GodModeEnabled;
         internal static ConfigEntry<bool> AutoHealEnabled;
+        internal static ConfigEntry<bool> AutoPickupEnabled;
+        internal static ConfigEntry<bool> RepeatPassivePickupEnabled;
         internal static ConfigEntry<bool> MonsterHealthEnabled;
         internal static ConfigEntry<KeyCode> KeyItemBrowser;
         internal static ConfigEntry<KeyCode> KeyForceBossDie;
@@ -132,6 +143,7 @@ namespace LostCastleDebug
         private static readonly float[] TimeScaleLevels = { 0.5f, 1f, 2f, 4f };
         private int timeScaleIndex = 1; // default 1x
         private float autoHealNextCheck;
+        private float autoPickupNextCheck;
         private float godModeNextCheck;
         private float nextFrameRateCheck;
 
@@ -152,6 +164,8 @@ namespace LostCastleDebug
         private sealed class ContractDef
         {
             internal string Id;
+            internal string Group;
+            internal string Section;
             internal string Name;
             internal Func<int, string> Effect;
             internal ConfigEntry<int> Entry;
@@ -161,8 +175,11 @@ namespace LostCastleDebug
         private bool showContractPanel;
         private Rect contractRect = new Rect(120f, 30f, 1040f, 740f);
         private Vector2 contractScroll;
+        private Vector2 contractSetScroll;
         private Vector2 contractOverviewScroll;
         private ContractDef[] contractDefs;
+        private int contractGroup;
+        private static readonly string[] ContractGroups = { "恶敌", "衰退", "险地", "缺失", "钢甲" };
         private GUIStyle contractWindowStyle;
         private GUIStyle contractHeaderStyle;
         private GUIStyle contractTitleStyle;
@@ -254,6 +271,15 @@ namespace LostCastleDebug
             ContractMedicalLevel = Config.Bind("Contracts", "MedicalLevel", 0, "医疗管制: 正向生命恢复效果 -15%/级, 最高 75%");
             ContractAggressionLevel = Config.Bind("Contracts", "AggressionLevel", 0, "斗争本能: 敌人攻击间隔 -10%/级, 攻击前后摇 -8%/级, Boss 施法距离 +15%/级");
             ContractNightmareVariantLevel = Config.Bind("Contracts", "NightmareVariantLevel", 0, "噩梦侵蚀: 所有拥有噩梦变体的敌人变为噩梦变体 (0~1)");
+            ContractEvolutionLevel = Config.Bind("Contracts", "EvolutionLevel", 0, "上位替代: 生成指定敌人时有 15%/级 概率替换为其上位, 测试期 5 级为 100%");
+            ContractSteelEliteLevel = Config.Bind("Contracts.SteelArmor", "EliteLevel", 0, "钢甲: 两种恶灵铠甲必定为精英 (0~1)");
+            ContractSteelReinforcementLevel = Config.Bind("Contracts.SteelArmor", "ReinforcementLevel", 0, "钢甲: 战斗房间初始随机生成 2 个恶灵铠甲 (0~1)");
+            ContractSteelHpLevel = Config.Bind("Contracts.SteelArmor", "HpLevel", 0, "钢甲: 恶灵铠甲生命值每级 +40%, 满级 +200% (0~5)");
+            ContractSteelSpeedLevel = Config.Bind("Contracts.SteelArmor", "SpeedLevel", 0, "钢甲: 恶灵铠甲移动速度 +100% (0~1)");
+            ContractSteelAttackLevel = Config.Bind("Contracts.SteelArmor", "AttackLevel", 0, "钢甲: 恶灵铠甲攻击力每级 +30%, 满级 +150% (0~5)");
+            ContractSteelReviveLevel = Config.Bind("Contracts.SteelArmor", "ReviveLevel", 0, "钢甲: 恶灵铠甲满生命重生一次 (0~1)");
+            ContractSteelToughnessLevel = Config.Bind("Contracts.SteelArmor", "ToughnessLevel", 0, "钢甲: 恶灵铠甲韧性每级 200, 满级 1000 (0~5)");
+            ContractSteelAttackSpeedLevel = Config.Bind("Contracts.SteelArmor", "AttackSpeedLevel", 0, "钢甲: 恶灵铠甲攻击间隔和前后摇每级 -10%, 满级 -50% (0~5)");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
                 "MaxStatTool 开启 (默认开启)");
             BossForceExitEnabled = Config.Bind("Cheats", "BossForceExit", true,
@@ -264,6 +290,10 @@ namespace LostCastleDebug
                 "无敌模式 (强制满血)");
             AutoHealEnabled = Config.Bind("Cheats", "AutoHeal", false,
                 "自动回血 (每 0.5s 回满)");
+            AutoPickupEnabled = Config.Bind("Cheats", "AutoPickup", false,
+                "自动拾取附近 6 米内的非商店掉落物");
+            RepeatPassivePickupEnabled = Config.Bind("Cheats", "RepeatPassivePickup", false,
+                "允许重复拾取被动道具并按实例叠加原生效果");
             MonsterHealthEnabled = Config.Bind("Cheats", "ShowMonsterHealth", true,
                 "在小怪与 Boss 脚下显示血条与 当前生命/最大生命 (友军不显示)");
 
@@ -491,6 +521,12 @@ namespace LostCastleDebug
                 autoHealNextCheck = Time.unscaledTime + 0.5f;
                 ForceFullHp();
             }
+            if (AutoPickupEnabled != null && AutoPickupEnabled.Value
+                && Time.unscaledTime >= autoPickupNextCheck && !IsBrowserPaused())
+            {
+                autoPickupNextCheck = Time.unscaledTime + 0.15f;
+                AutoPickupNearby();
+            }
         }
 
         private bool IsBrowserPaused()
@@ -541,6 +577,42 @@ namespace LostCastleDebug
             if (pi.CurrentHp < pi.maxHp)
             {
                 pi.CurrentHp = pi.maxHp;
+            }
+        }
+
+        /// <summary>每 0.15 秒调用一次原生拾取，范围 6 米；商店与已拾取对象排除。</summary>
+        private void AutoPickupNearby()
+        {
+            Hero hero = GetHero();
+            if (hero == null || !hero.IsAlive)
+            {
+                return;
+            }
+            Item[] items = UnityEngine.Object.FindObjectsOfType<Item>();
+            float radiusSquared = 36f;
+            for (int i = 0; i < items.Length; i++)
+            {
+                Item item = items[i];
+                if (item == null || !item.gameObject.activeInHierarchy || item.isPickup
+                    || item.IsForSale || item.IsSpecialShop)
+                {
+                    continue;
+                }
+                if ((item.transform.position - hero.transform.position).sqrMagnitude > radiusSquared)
+                {
+                    continue;
+                }
+                try
+                {
+                    if (item.PickUpOnLocal(hero.NetId))
+                    {
+                        SingleLog.Log.LogInfo("[PICKUP] " + item.itemName);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    SingleLog.Log.LogWarning("[PICKUP] failed " + item.itemName + ": " + ex.Message);
+                }
             }
         }
 
@@ -1770,8 +1842,8 @@ namespace LostCastleDebug
             contractEffectStyle = new GUIStyle(labelStyle);
             contractEffectStyle.fontSize = 13;
             contractEffectStyle.alignment = TextAnchor.MiddleLeft;
-            contractEffectStyle.wordWrap = false;
-            contractEffectStyle.fixedHeight = 26f;
+            contractEffectStyle.wordWrap = true;
+            contractEffectStyle.fixedHeight = 0f;
             contractEffectStyle.padding = new RectOffset(0, 0, 2, 4);
             contractEffectStyle.normal.textColor = HexColor("9BA5AF");
 
@@ -2117,9 +2189,57 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#17", Name = "战术限制：医疗管制", Effect = lv => "正向生命恢复效果 " + Pct(-15 * lv), Entry = ContractMedicalLevel, Max = 5 },
                     new ContractDef { Id = "#18", Name = "协同：斗争本能", Effect = lv => "攻击间隔 " + Pct(-10 * lv) + " · 前后摇 " + Pct(-8 * lv) + " · Boss 施法距离 " + Pct(15 * lv), Entry = ContractAggressionLevel, Max = 5 },
                     new ContractDef { Id = "#19", Name = "源石环境：噩梦侵蚀", Effect = lv => lv > 0 ? "所有可用敌人强制变为噩梦变体" : "未启用 · 开启后全部适用敌人转化", Entry = ContractNightmareVariantLevel, Max = 1 },
+                    new ContractDef { Id = "#20", Name = "进化：上位替代", Effect = lv => "指定敌人生成时 " + Pct(lv >= 5 ? 100 : 15 * lv) + " 概率替换为其上位", Entry = ContractEvolutionLevel, Max = 5 },
+                    new ContractDef { Id = "#21", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：精锐敕令", Effect = lv => lv > 0 ? "两种恶灵铠甲必定为精英" : "未启用", Entry = ContractSteelEliteLevel, Max = 1 },
+                    new ContractDef { Id = "#22", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：双人列阵", Effect = lv => lv > 0 ? "战斗房间初始随机位置生成 2 个恶灵铠甲" : "未启用", Entry = ContractSteelReinforcementLevel, Max = 1 },
+                    new ContractDef { Id = "#23", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：坚韧躯壳", Effect = lv => lv > 0 ? "恶灵铠甲生命值 " + Pct(40 * lv) + "（每级 +40%）" : "未启用", Entry = ContractSteelHpLevel, Max = 5 },
+                    new ContractDef { Id = "#24", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：疾行战铠", Effect = lv => lv > 0 ? "恶灵铠甲移动速度 " + Pct(100) : "未启用", Entry = ContractSteelSpeedLevel, Max = 1 },
+                    new ContractDef { Id = "#25", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：破军锋刃", Effect = lv => lv > 0 ? "恶灵铠甲攻击力 " + Pct(30 * lv) + "（每级 +30%）" : "未启用", Entry = ContractSteelAttackLevel, Max = 5 },
+                    new ContractDef { Id = "#26", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：不屈苏生", Effect = lv => lv > 0 ? "恶灵铠甲死亡后满生命重生 1 次" : "未启用", Entry = ContractSteelReviveLevel, Max = 1 },
+                    new ContractDef { Id = "#27", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：千钧韧性", Effect = lv => lv > 0 ? "恶灵铠甲基础与当前韧性提升至 " + (200 * lv) : "未启用", Entry = ContractSteelToughnessLevel, Max = 5 },
+                    new ContractDef { Id = "#28", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：迅捷攻势", Effect = lv => lv > 0 ? "攻击/技能间隔与前后摇 -" + (10 * lv) + "%（动作速度 x" + (1f / (1f - 0.1f * lv)).ToString("0.##") + "）" : "未启用", Entry = ContractSteelAttackSpeedLevel, Max = 5 },
                 };
+                for (int i = 0; i < contractDefs.Length; i++)
+                {
+                    contractDefs[i].Group = ContractGroupFor(contractDefs[i].Id);
+                    if (string.IsNullOrEmpty(contractDefs[i].Section))
+                    {
+                        contractDefs[i].Section = "通用词条";
+                    }
+                }
             }
             return contractDefs;
+        }
+
+        private static string ContractGroupFor(string id)
+        {
+            switch (id)
+            {
+                case "#04":
+                case "#08":
+                case "#12":
+                case "#16":
+                case "#17":
+                    return "衰退";
+                case "#05":
+                case "#13":
+                case "#14":
+                    return "险地";
+                case "#10":
+                case "#15":
+                    return "缺失";
+                case "#21":
+                case "#22":
+                case "#23":
+                case "#24":
+                case "#25":
+                case "#26":
+                case "#27":
+                case "#28":
+                    return "钢甲";
+                default:
+                    return "恶敌";
+            }
         }
 
         private int SelectedContractCount()
@@ -2134,6 +2254,44 @@ namespace LostCastleDebug
                 }
             }
             return n;
+        }
+
+        private void ContractGroupSummary(string group, out int selected, out int risk,
+            out int count, out int maxRisk)
+        {
+            selected = 0;
+            risk = 0;
+            count = 0;
+            maxRisk = 0;
+            ContractDef[] defs = ContractDefs();
+            for (int i = 0; i < defs.Length; i++)
+            {
+                ContractDef d = defs[i];
+                if (d.Group != group)
+                {
+                    continue;
+                }
+                int lv = d.Entry != null ? Mathf.Clamp(d.Entry.Value, 0, d.Max) : 0;
+                count++;
+                maxRisk += d.Max;
+                risk += lv;
+                if (lv > 0)
+                {
+                    selected++;
+                }
+            }
+        }
+
+        private static string ContractGroupDescription(string group)
+        {
+            switch (group)
+            {
+                case "衰退": return "我方输出、防御、机动、技能冷却与恢复";
+                case "险地": return "持续腐蚀、攻击反噬与敌人死亡危害";
+                case "缺失": return "作战时限与资源获取限制";
+                case "钢甲": return "两种恶灵铠甲的专属精英、增援、属性与重生";
+                default: return "敌人属性、精英、行为、噩梦变体与上位替代";
+            }
         }
 
         private static Color RatingColor(string rating)
@@ -2217,7 +2375,7 @@ namespace LostCastleDebug
             GUILayout.BeginHorizontal();
             GUILayout.Label("总效果", contractMicroStyle, GUILayout.Width(48f));
             GUILayout.Label(d.Effect(lv), lv > 0 ? contractEffectActiveStyle : contractEffectStyle,
-                GUILayout.ExpandWidth(true));
+                GUILayout.ExpandWidth(true), GUILayout.MinHeight(28f));
             GUILayout.EndHorizontal();
 
             GUILayout.BeginHorizontal();
@@ -2241,7 +2399,56 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>危机合约独立界面：作战终端风格，卡片与总览实时显示当前总效果。</summary>
+        private void DrawContractCardGrid(List<ContractDef> defs)
+        {
+            int half = (defs.Count + 1) / 2;
+            GUILayout.BeginHorizontal();
+            GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
+            for (int i = 0; i < half; i++)
+            {
+                DrawContractCard(defs[i]);
+            }
+            GUILayout.EndVertical();
+            GUILayout.Space(8f);
+            GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
+            for (int i = half; i < defs.Count; i++)
+            {
+                DrawContractCard(defs[i]);
+            }
+            GUILayout.EndVertical();
+            GUILayout.EndHorizontal();
+        }
+
+        /// <summary>按通用或怪物专属分区绘制卡片；新增分区不需要修改窗口布局。</summary>
+        private void DrawContractSections(List<ContractDef> visibleContracts)
+        {
+            List<string> sections = new List<string>();
+            for (int i = 0; i < visibleContracts.Count; i++)
+            {
+                string section = visibleContracts[i].Section;
+                if (!sections.Contains(section))
+                {
+                    sections.Add(section);
+                }
+            }
+            for (int i = 0; i < sections.Count; i++)
+            {
+                List<ContractDef> sectionDefs = new List<ContractDef>();
+                for (int j = 0; j < visibleContracts.Count; j++)
+                {
+                    if (visibleContracts[j].Section == sections[i])
+                    {
+                        sectionDefs.Add(visibleContracts[j]);
+                    }
+                }
+                GUILayout.Label("SECTION // " + sections[i], contractEffectActiveStyle,
+                    GUILayout.Height(26f));
+                DrawContractCardGrid(sectionDefs);
+                GUILayout.Space(8f);
+            }
+        }
+
+        /// <summary>危机合约独立界面：左侧指令集一键满级，右侧按通用或怪物专属分区。</summary>
         private void DrawContractWindow(int id)
         {
             GUILayout.BeginVertical();
@@ -2304,27 +2511,59 @@ namespace LostCastleDebug
             }
             GUILayout.EndHorizontal();
 
-            GUILayout.BeginHorizontal();
+            contractGroup = Mathf.Clamp(contractGroup, 0, ContractGroups.Length - 1);
+            ContractDef[] allContractDefs = ContractDefs();
+            GUILayout.BeginHorizontal(GUILayout.Height(344f));
             GUILayout.Space(8f);
-            GUILayout.BeginVertical();
-            contractScroll = GUILayout.BeginScrollView(contractScroll, false, false, GUILayout.Height(330f));
-            ContractDef[] defs = ContractDefs();
-            int half = (defs.Length + 1) / 2;
-            GUILayout.BeginHorizontal();
-            GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
-            for (int i = 0; i < half; i++)
+            GUILayout.BeginVertical(contractHeaderStyle, GUILayout.Width(220f), GUILayout.Height(336f));
+            GUILayout.Label("COMMAND SETS // 指令集", contractMicroStyle);
+            contractSetScroll = GUILayout.BeginScrollView(contractSetScroll, false, false, GUILayout.Height(250f));
+            for (int i = 0; i < ContractGroups.Length; i++)
             {
-                DrawContractCard(defs[i]);
+                int selected;
+                int risk;
+                int count;
+                int maxRisk;
+                ContractGroupSummary(ContractGroups[i], out selected, out risk, out count, out maxRisk);
+                string text = "指令集：" + ContractGroups[i] + "\n已选 " + selected + "/" + count
+                    + " · RISK " + risk + "/" + maxRisk;
+                if (GUILayout.Button(text, i == contractGroup ? tabActiveStyle : tabStyle,
+                    GUILayout.Height(48f), GUILayout.ExpandWidth(true)))
+                {
+                    contractGroup = i;
+                    contractScroll = Vector2.zero;
+                    for (int j = 0; j < allContractDefs.Length; j++)
+                    {
+                        ContractDef d = allContractDefs[j];
+                        if (d.Group == ContractGroups[i] && d.Entry != null)
+                        {
+                            d.Entry.Value = d.Max;
+                        }
+                    }
+                    SingleLog.Log.LogInfo("[LUNATIC] contract set max " + ContractGroups[i]);
+                }
             }
+            GUILayout.EndScrollView();
+            GUILayout.FlexibleSpace();
+            GUILayout.Label("点击指令集：本组全部点亮", contractMicroStyle);
+            GUILayout.Label("对应词条升至最高等级", contractMicroStyle);
             GUILayout.EndVertical();
             GUILayout.Space(8f);
-            GUILayout.BeginVertical(GUILayout.ExpandWidth(true));
-            for (int i = half; i < defs.Length; i++)
+
+            GUILayout.BeginVertical(GUILayout.ExpandWidth(true), GUILayout.Height(336f));
+            GUILayout.Label("指令集：" + ContractGroups[contractGroup] + " // "
+                + ContractGroupDescription(ContractGroups[contractGroup]), contractEffectActiveStyle,
+                GUILayout.Height(28f));
+            contractScroll = GUILayout.BeginScrollView(contractScroll, false, false, GUILayout.Height(300f));
+            List<ContractDef> visibleContracts = new List<ContractDef>();
+            for (int i = 0; i < allContractDefs.Length; i++)
             {
-                DrawContractCard(defs[i]);
+                if (allContractDefs[i].Group == ContractGroups[contractGroup])
+                {
+                    visibleContracts.Add(allContractDefs[i]);
+                }
             }
-            GUILayout.EndVertical();
-            GUILayout.EndHorizontal();
+            DrawContractSections(visibleContracts);
             GUILayout.EndScrollView();
             GUILayout.EndVertical();
             GUILayout.Space(8f);
@@ -2353,7 +2592,8 @@ namespace LostCastleDebug
                 any = true;
                 GUILayout.BeginHorizontal();
                 GUILayout.Label(d.Id, contractMicroStyle, GUILayout.Width(40f));
-                GUILayout.Label(d.Name, labelStyle, GUILayout.Width(200f));
+                GUILayout.Label(d.Group, contractMicroStyle, GUILayout.Width(42f));
+                GUILayout.Label(d.Name, labelStyle, GUILayout.Width(180f));
                 GUILayout.Label("LV." + lv + " / " + d.Max, contractEffectActiveStyle, GUILayout.Width(78f));
                 GUILayout.Label(d.Effect(lv), contractEffectStyle, GUILayout.ExpandWidth(true));
                 GUILayout.EndHorizontal();
@@ -2826,6 +3066,8 @@ namespace LostCastleDebug
             GUILayout.Label("—— 功能开关（点击立即生效并写入配置文件） ——", labelStyle);
             GodModeEnabled.Value = GUILayout.Toggle(GodModeEnabled.Value, "  无敌模式（强制满血）", tabStyle);
             AutoHealEnabled.Value = GUILayout.Toggle(AutoHealEnabled.Value, "  自动回血（每 0.5s 回满）", tabStyle);
+            AutoPickupEnabled.Value = GUILayout.Toggle(AutoPickupEnabled.Value, "  自动拾取附近掉落物（6 米，不含商店）", tabStyle);
+            RepeatPassivePickupEnabled.Value = GUILayout.Toggle(RepeatPassivePickupEnabled.Value, "  被动道具重复拾取与叠加", tabStyle);
             MonsterHealthEnabled.Value = GUILayout.Toggle(MonsterHealthEnabled.Value,
                 "  敌人血条与生命数值（小怪与 Boss）", tabStyle);
             MaxStatOverrideEnabled.Value = GUILayout.Toggle(MaxStatOverrideEnabled.Value, "  MaxStat 属性拉满", tabStyle);

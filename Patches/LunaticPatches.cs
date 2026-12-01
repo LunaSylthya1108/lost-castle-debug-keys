@@ -29,6 +29,18 @@ namespace LostCastleDebug
         }
     }
 
+    /// <summary>钢甲：第一次死亡通知前满血重生，第二次死亡走原生结算。</summary>
+    [HarmonyPatch(typeof(Monster), "MonsterDie")]
+    internal static class LunaticSteelRevivePatch
+    {
+        private static bool Prefix(Monster __instance)
+        {
+            return !LunaticMode.TryReviveSteelArmor(__instance);
+        }
+    }
+
+
+
     /// <summary>自爆合约：怪物死亡时对周围英雄造成范围伤害。</summary>
     [HarmonyPatch(typeof(Monster), "die")]
     internal static class LunaticMonsterDiePatch
@@ -134,12 +146,101 @@ namespace LostCastleDebug
         }
     }
 
+    /// <summary>上位替代：覆盖场景预置怪的各派生 AI 启动入口，替换成功时跳过旧怪完整 Start。</summary>
+    [HarmonyPatch]
+    internal static class LunaticSceneUpperReplacementPatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            List<MethodBase> methods = new List<MethodBase>();
+            Type baseType = typeof(MonsterAI);
+            foreach (Assembly assembly in AppDomain.CurrentDomain.GetAssemblies())
+            {
+                if (!assembly.GetName().Name.Contains("Assembly-CSharp")) continue;
+                Type[] types;
+                try { types = assembly.GetTypes(); }
+                catch (ReflectionTypeLoadException ex) { types = ex.Types; }
+                for (int i = 0; i < types.Length; i++)
+                {
+                    Type type = types[i];
+                    if (type == null || !baseType.IsAssignableFrom(type)) continue;
+                    BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+                    MethodInfo method = type.GetMethod("Start", flags, null, Type.EmptyTypes, null);
+                    if (method != null && !method.IsAbstract) methods.Add(method);
+                }
+            }
+            return methods;
+        }
+
+        private static bool Prefix(MonsterAI __instance, MethodBase __originalMethod)
+        {
+            if (__instance == null)
+            {
+                return true;
+            }
+            Type outerType = __instance.GetType();
+            BindingFlags flags = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            while (outerType != null && typeof(MonsterAI).IsAssignableFrom(outerType))
+            {
+                if (outerType.GetMethod("Start", flags, null, Type.EmptyTypes, null) != null)
+                {
+                    break;
+                }
+                outerType = outerType.BaseType;
+            }
+            if (outerType == null || __originalMethod.DeclaringType != outerType)
+            {
+                return true;
+            }
+            return !LunaticMode.TryReplaceSceneMonster(__instance);
+        }
+    }
+
+
+
+    /// <summary>上位替代：在原生网络实例化前替换 prefab，保留下位生成位置与场景登记流程。</summary>
+    [HarmonyPatch(typeof(PunGameLobbyCtrl), "InstantiateMasterObject")]
+    internal static class LunaticUpperReplacementPatch
+    {
+        private static void Prefix(ref string prefabName, ref object[] data, out string __state)
+        {
+            __state = null;
+            if (!Photon.Pun.PhotonNetwork.IsMasterClient)
+            {
+                return;
+            }
+            string target;
+            if (!LunaticMode.TryGetUpperReplacement(prefabName, out target))
+            {
+                return;
+            }
+            __state = prefabName;
+            if (prefabName == "zombie_boar" && target == "skull_boarRider")
+            {
+                data = LunaticMode.AddBoarReplacementMarker(data);
+            }
+            prefabName = target;
+        }
+
+        private static void Postfix(string prefabName, string __state, GameObject __result)
+        {
+            if (__state != null && __result != null)
+            {
+                SingleLog.Log.LogInfo("[LUNATIC] upper replacement " + __state + " -> " + prefabName
+                    + " level=" + LunaticMode.EvolutionLevel);
+            }
+        }
+    }
+
+
+
     /// <summary>斗争本能：在普通敌人 AI 初始化完成后缩短攻击与技能间隔。</summary>
     [HarmonyPatch(typeof(MonsterAI), "Start")]
     internal static class LunaticAggressionPatch
     {
         private static void Postfix(MonsterAI __instance)
         {
+            LunaticMode.OnUpperReplacementSpawn(__instance);
             if (LunaticMode.Enabled && LunaticMode.AggressionLevel > 0)
             {
                 __instance.StartCoroutine(LunaticMode.ApplyAggressionNextFrame(__instance));
