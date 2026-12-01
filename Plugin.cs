@@ -615,8 +615,7 @@ namespace LostCastleDebug
             {
                 Item item = items[i];
                 if (item == null || !item.gameObject.activeInHierarchy || item.isPickup
-                    || item.IsForSale || item.IsSpecialShop || item.NetId <= 0
-                    || item is Equipment)
+                    || item.IsForSale || item.IsSpecialShop || item is Equipment)
                 {
                     continue;
                 }
@@ -651,10 +650,20 @@ namespace LostCastleDebug
                     // 背包格子已满：不再拾取需要新格子的物品。
                     continue;
                 }
+                if (item.NetId <= 0)
+                {
+                    // 未联网的本地实体直接本地拾取，宝石常见于此。
+                    if (gem && item.PickUpOnLocal(hero.NetId))
+                    {
+                        SingleLog.Log.LogInfo("[PICKUP] gem local " + item.itemName);
+                    }
+                    continue;
+                }
                 try
                 {
                     hero.OwnerPickUp(item.NetId);
-                    SingleLog.Log.LogInfo("[PICKUP] requested " + item.itemName + " id=" + item.NetId);
+                    SingleLog.Log.LogInfo("[PICKUP] " + (gem ? "gem " : "requested ")
+                        + item.itemName + " id=" + item.NetId);
                 }
                 catch (Exception ex)
                 {
