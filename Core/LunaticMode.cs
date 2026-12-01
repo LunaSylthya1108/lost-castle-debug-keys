@@ -44,6 +44,11 @@ namespace LostCastleDebug
         {
             get { return DebugPlugin.LunaticEnabled != null && DebugPlugin.LunaticEnabled.Value; }
         }
+        /// <summary>原生单格堆叠上限；炼狱模式下由 9 放宽到 99。</summary>
+        internal static int NativeStackLimit()
+        {
+            return Enabled ? 99 : 9;
+        }
         internal static float EnemyHpMult
         {
             get { return DebugPlugin.LunaticEnemyHp != null ? Mathf.Max(1f, DebugPlugin.LunaticEnemyHp.Value) : 3f; }

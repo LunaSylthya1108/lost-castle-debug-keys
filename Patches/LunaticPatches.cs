@@ -142,8 +142,42 @@ namespace LostCastleDebug
                 return true;
             }
             int count = __instance.item_stack[item.itemName];
-            __result = count + delta_num > 99;
+            __result = count + delta_num > LunaticMode.NativeStackLimit();
             return false;
+        }
+    }
+
+    /// <summary>炼狱模式：改写原生 PickupItem 内写死的 9 堆叠判定，使实际上限跟随炼狱模式。</summary>
+    [HarmonyPatch(typeof(BagSystem), "PickupItem")]
+    internal static class LunaticBagPickupStackPatch
+    {
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        {
+            List<CodeInstruction> list = new List<CodeInstruction>(instructions);
+            MethodInfo limit = AccessTools.Method(typeof(LunaticMode), nameof(LunaticMode.NativeStackLimit));
+            int patched = 0;
+            for (int i = 0; i < list.Count - 1; i++)
+            {
+                CodeInstruction ci = list[i];
+                if (ci.opcode != OpCodes.Ldc_I4_S || Convert.ToInt32(ci.operand) != 9)
+                {
+                    continue;
+                }
+                OpCode next = list[i + 1].opcode;
+                bool isStore = next == OpCodes.Stloc || next == OpCodes.Stloc_S
+                    || next == OpCodes.Stloc_0 || next == OpCodes.Stloc_1
+                    || next == OpCodes.Stloc_2 || next == OpCodes.Stloc_3;
+                bool isCompare = next == OpCodes.Blt || next == OpCodes.Blt_S;
+                if (!isStore && !isCompare)
+                {
+                    continue;
+                }
+                ci.opcode = OpCodes.Call;
+                ci.operand = limit;
+                patched++;
+            }
+            SingleLog.Log.LogInfo("[LUNATIC] pickup stack limit patched sites=" + patched);
+            return list;
         }
     }
 
