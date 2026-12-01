@@ -29,25 +29,21 @@ namespace LostCastleDebug
         }
     }
 
-    /// <summary>钢甲：第一次死亡通知前满血重生，第二次死亡走原生结算。</summary>
-    [HarmonyPatch(typeof(Monster), "MonsterDie")]
-    internal static class LunaticSteelRevivePatch
-    {
-        private static bool Prefix(Monster __instance)
-        {
-            return !LunaticMode.TryReviveSteelArmor(__instance);
-        }
-    }
-
-
-
-    /// <summary>自爆合约：怪物死亡时对周围英雄造成范围伤害。</summary>
+    /// <summary>实际死亡入口：钢甲首次死亡时原地补生，原个体与补生体的死亡均走原生结算。</summary>
     [HarmonyPatch(typeof(Monster), "die")]
     internal static class LunaticMonsterDiePatch
     {
+        private static void Prefix(Monster __instance)
+        {
+            LunaticMode.RespawnSteelArmor(__instance);
+        }
+
         private static void Postfix(Monster __instance)
         {
-            LunaticMode.OnMonsterDied(__instance);
+            if (!__instance.IsAlive)
+            {
+                LunaticMode.OnMonsterDied(__instance);
+            }
         }
     }
 
@@ -130,6 +126,24 @@ namespace LostCastleDebug
                     return;
                 }
             }
+        }
+    }
+
+    /// <summary>炼狱模式：原生堆叠上限为 9 的道具全部放宽到 99。</summary>
+    [HarmonyPatch(typeof(BagSystem), "IsItemFull")]
+    internal static class LunaticBagStackPatch
+    {
+        private static bool Prefix(BagSystem __instance, Item item, int delta_num, ref bool __result)
+        {
+            if (!LunaticMode.Enabled || __instance == null || item == null
+                || !__instance.isHasItemInBagByName(item.itemName)
+                || !__instance.item_stack.ContainsKey(item.itemName))
+            {
+                return true;
+            }
+            int count = __instance.item_stack[item.itemName];
+            __result = count + delta_num > 99;
+            return false;
         }
     }
 

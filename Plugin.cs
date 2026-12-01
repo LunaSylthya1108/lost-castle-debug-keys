@@ -277,7 +277,7 @@ namespace LostCastleDebug
             ContractSteelHpLevel = Config.Bind("Contracts.SteelArmor", "HpLevel", 0, "钢甲: 恶灵铠甲生命值每级 +40%, 满级 +200% (0~5)");
             ContractSteelSpeedLevel = Config.Bind("Contracts.SteelArmor", "SpeedLevel", 0, "钢甲: 恶灵铠甲移动速度 +100% (0~1)");
             ContractSteelAttackLevel = Config.Bind("Contracts.SteelArmor", "AttackLevel", 0, "钢甲: 恶灵铠甲攻击力每级 +30%, 满级 +150% (0~5)");
-            ContractSteelReviveLevel = Config.Bind("Contracts.SteelArmor", "ReviveLevel", 0, "钢甲: 恶灵铠甲满生命重生一次 (0~1)");
+            ContractSteelReviveLevel = Config.Bind("Contracts.SteelArmor", "ReviveLevel", 0, "钢甲: 恶灵铠甲首次死亡后在原地生成一个同类型新个体 (0~1)");
             ContractSteelToughnessLevel = Config.Bind("Contracts.SteelArmor", "ToughnessLevel", 0, "钢甲: 恶灵铠甲韧性每级 200, 满级 1000 (0~5)");
             ContractSteelAttackSpeedLevel = Config.Bind("Contracts.SteelArmor", "AttackSpeedLevel", 0, "钢甲: 恶灵铠甲攻击间隔和前后摇每级 -10%, 满级 -50% (0~5)");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
@@ -291,7 +291,7 @@ namespace LostCastleDebug
             AutoHealEnabled = Config.Bind("Cheats", "AutoHeal", false,
                 "自动回血 (每 0.5s 回满)");
             AutoPickupEnabled = Config.Bind("Cheats", "AutoPickup", false,
-                "自动拾取附近 6 米内的非商店掉落物");
+                "自动拾取附近 6 米内的非商店掉落物，不含武器/防具；消耗品、药水、投掷物达到堆叠上限后停止");
             RepeatPassivePickupEnabled = Config.Bind("Cheats", "RepeatPassivePickup", false,
                 "允许重复拾取被动道具并按实例叠加原生效果");
             MonsterHealthEnabled = Config.Bind("Cheats", "ShowMonsterHealth", true,
@@ -580,11 +580,29 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>每 0.15 秒调用一次原生拾取，范围 6 米；商店与已拾取对象排除。</summary>
+        /// <summary>每 0.15 秒请求拾取附近非装备掉落物；堆叠满或背包已满需要新格子时跳过。</summary>
         private void AutoPickupNearby()
         {
-            Hero hero = GetHero();
+            DDSystem dd = DDSystem.Instance;
+            Hero hero = null;
+            if (dd != null && dd.heros != null)
+            {
+                for (int i = 0; i < dd.heros.Count; i++)
+                {
+                    Hero candidate = dd.heros[i];
+                    if (candidate != null && candidate.IsOwner)
+                    {
+                        hero = candidate;
+                        break;
+                    }
+                }
+            }
             if (hero == null || !hero.IsAlive)
+            {
+                return;
+            }
+            BagSystem bag = dd.bagMgr.GetBagSystem(hero.NetId);
+            if (bag == null)
             {
                 return;
             }
@@ -594,7 +612,8 @@ namespace LostCastleDebug
             {
                 Item item = items[i];
                 if (item == null || !item.gameObject.activeInHierarchy || item.isPickup
-                    || item.IsForSale || item.IsSpecialShop)
+                    || item.IsForSale || item.IsSpecialShop || item.NetId <= 0
+                    || item is Equipment)
                 {
                     continue;
                 }
@@ -602,12 +621,26 @@ namespace LostCastleDebug
                 {
                     continue;
                 }
+
+                bool inBag = bag.isHasItemInBagByName(item.itemName);
+                bool stackable = inBag && bag.item_stack.ContainsKey(item.itemName);
+                if (stackable)
+                {
+                    // 已持有且可堆叠：只受堆叠上限约束，不占用新格子。
+                    if (bag.IsItemFull(item, 1))
+                    {
+                        continue;
+                    }
+                }
+                else if (bag.IsFull())
+                {
+                    // 背包格子已满：不再拾取需要新格子的物品。
+                    continue;
+                }
                 try
                 {
-                    if (item.PickUpOnLocal(hero.NetId))
-                    {
-                        SingleLog.Log.LogInfo("[PICKUP] " + item.itemName);
-                    }
+                    hero.OwnerPickUp(item.NetId);
+                    SingleLog.Log.LogInfo("[PICKUP] requested " + item.itemName + " id=" + item.NetId);
                 }
                 catch (Exception ex)
                 {
@@ -2195,7 +2228,7 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#23", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：坚韧躯壳", Effect = lv => lv > 0 ? "恶灵铠甲生命值 " + Pct(40 * lv) + "（每级 +40%）" : "未启用", Entry = ContractSteelHpLevel, Max = 5 },
                     new ContractDef { Id = "#24", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：疾行战铠", Effect = lv => lv > 0 ? "恶灵铠甲移动速度 " + Pct(100) : "未启用", Entry = ContractSteelSpeedLevel, Max = 1 },
                     new ContractDef { Id = "#25", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：破军锋刃", Effect = lv => lv > 0 ? "恶灵铠甲攻击力 " + Pct(30 * lv) + "（每级 +30%）" : "未启用", Entry = ContractSteelAttackLevel, Max = 5 },
-                    new ContractDef { Id = "#26", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：不屈苏生", Effect = lv => lv > 0 ? "恶灵铠甲死亡后满生命重生 1 次" : "未启用", Entry = ContractSteelReviveLevel, Max = 1 },
+                    new ContractDef { Id = "#26", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：不屈苏生", Effect = lv => lv > 0 ? "恶灵铠甲首次死亡后原地补生 1 次，补生体不再复活" : "未启用", Entry = ContractSteelReviveLevel, Max = 1 },
                     new ContractDef { Id = "#27", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：千钧韧性", Effect = lv => lv > 0 ? "恶灵铠甲基础与当前韧性提升至 " + (200 * lv) : "未启用", Entry = ContractSteelToughnessLevel, Max = 5 },
                     new ContractDef { Id = "#28", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：迅捷攻势", Effect = lv => lv > 0 ? "攻击/技能间隔与前后摇 -" + (10 * lv) + "%（动作速度 x" + (1f / (1f - 0.1f * lv)).ToString("0.##") + "）" : "未启用", Entry = ContractSteelAttackSpeedLevel, Max = 5 },
                 };
@@ -3066,7 +3099,7 @@ namespace LostCastleDebug
             GUILayout.Label("—— 功能开关（点击立即生效并写入配置文件） ——", labelStyle);
             GodModeEnabled.Value = GUILayout.Toggle(GodModeEnabled.Value, "  无敌模式（强制满血）", tabStyle);
             AutoHealEnabled.Value = GUILayout.Toggle(AutoHealEnabled.Value, "  自动回血（每 0.5s 回满）", tabStyle);
-            AutoPickupEnabled.Value = GUILayout.Toggle(AutoPickupEnabled.Value, "  自动拾取附近掉落物（6 米，不含商店）", tabStyle);
+            AutoPickupEnabled.Value = GUILayout.Toggle(AutoPickupEnabled.Value, "  自动拾取（6 米，不拾武器/防具，消耗品满额停止）", tabStyle);
             RepeatPassivePickupEnabled.Value = GUILayout.Toggle(RepeatPassivePickupEnabled.Value, "  被动道具重复拾取与叠加", tabStyle);
             MonsterHealthEnabled.Value = GUILayout.Toggle(MonsterHealthEnabled.Value,
                 "  敌人血条与生命数值（小怪与 Boss）", tabStyle);

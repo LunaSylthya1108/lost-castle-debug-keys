@@ -48,6 +48,9 @@
     <Reference Include="Assembly-CSharp">
       <HintPath>D:\steam\steamapps\common\Lost Castle\Lost_Castle_Data\Managed\Assembly-CSharp.dll</HintPath>
     </Reference>
+    <Reference Include="Assembly-CSharp-firstpass">
+      <HintPath>D:\steam\steamapps\common\Lost Castle\Lost_Castle_Data\Managed\Assembly-CSharp-firstpass.dll</HintPath>
+    </Reference>
     <Reference Include="PhotonUnityNetworking">
       <HintPath>D:\steam\steamapps\common\Lost Castle\Lost_Castle_Data\Managed\PhotonUnityNetworking.dll</HintPath>
     </Reference>

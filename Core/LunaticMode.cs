@@ -35,6 +35,8 @@ namespace LostCastleDebug
             new System.Collections.Generic.HashSet<int>();
         private static readonly System.Collections.Generic.HashSet<int> revivedSteelArmors =
             new System.Collections.Generic.HashSet<int>();
+        private static readonly System.Collections.Generic.HashSet<int> steelRespawnChildren =
+            new System.Collections.Generic.HashSet<int>();
         private static int steelReinforcementSceneVersion;
         internal const string BoarReplacementMarker = "LC_UPPER_ZOMBIE_BOAR";
 
@@ -642,6 +644,7 @@ namespace LostCastleDebug
             forcedNightmareVariants.Clear();
             inheritedBoarVariants.Clear();
             revivedSteelArmors.Clear();
+            steelRespawnChildren.Clear();
             steelReinforcementSceneVersion++;
             timeRemaining = 0f;
             timeLimitCachedLevel = -1;
@@ -664,6 +667,7 @@ namespace LostCastleDebug
             forcedNightmareVariants.Clear();
             inheritedBoarVariants.Clear();
             revivedSteelArmors.Clear();
+            steelRespawnChildren.Clear();
             timeRemaining = 0f;
             timeLimitCachedLevel = -1;
             if (Enabled && SteelReinforcementLevel > 0 && Photon.Pun.PhotonNetwork.IsMasterClient)
@@ -982,45 +986,50 @@ namespace LostCastleDebug
             return UnityEngine.Random.value < 0.12f * lv;
         }
 
-        /// <summary>钢甲：第一次 MonsterDie 前恢复生命并跳过死亡 RPC，第二次完全放行。</summary>
-        internal static bool TryReviveSteelArmor(Monster m)
+        /// <summary>钢甲：原个体首次死亡时正常结算，并在死亡位置生成一个不再补生的同类型新个体。</summary>
+        internal static void RespawnSteelArmor(Monster m)
         {
-            if (!Enabled || SteelReviveLevel <= 0 || !IsDemonArmor(m))
+            if (!Enabled || SteelReviveLevel <= 0 || !IsDemonArmor(m)
+                || !Photon.Pun.PhotonNetwork.IsMasterClient)
             {
-                return false;
+                return;
             }
             int id = m.GetInstanceID();
-            if (!revivedSteelArmors.Add(id))
+            if (steelRespawnChildren.Contains(id) || !revivedSteelArmors.Add(id))
             {
-                return false;
+                return;
             }
             try
             {
-                var pi = m.propertiesInspector;
-                if (pi == null)
+                string prefabName = NormalizeSceneMonsterName(m.gameObject.name);
+                Vector3 position = m.transform.position;
+                Quaternion rotation = m.transform.rotation;
+                Transform parent = m.transform.parent;
+                EntityToken token = new EntityToken();
+                token.sync_seed = UnityEngine.Random.Range(int.MinValue, int.MaxValue);
+                GameObject go = PunGameLobbyCtrl.InstantiateMasterObject(
+                    prefabName, position, rotation, 0, token.data);
+                if (go == null)
                 {
-                    revivedSteelArmors.Remove(id);
-                    return false;
+                    SingleLog.Log.LogWarning("[LUNATIC] steel armor respawn failed: instantiate returned null");
+                    return;
                 }
-                pi.CurrentHp = Mathf.Max(1, pi.maxHp);
-                m.isHadDead = false;
-                m.IsAlive = true;
-                Traverse.Create(m).Field("m_beAttackedHardValue").SetValue(m.m_beAttackedHardValueBase);
-                Traverse.Create(m).Field("m_FellDownHardValue").SetValue(0);
-                MonsterAnim armorAnim = m.GetComponent<MonsterAnim>();
-                if (armorAnim != null)
+                Monster replacement = go.GetComponent<Monster>();
+                steelRespawnChildren.Add(replacement.GetInstanceID());
+                go.SetActive(true);
+                if (parent != null)
                 {
-                    armorAnim.SetIntParament("isDead", 0);
-                    armorAnim.ForceToIdle(0.1f);
+                    go.transform.SetParent(parent, true);
                 }
-                SingleLog.Log.LogInfo("[LUNATIC] steel armor revived " + m.name
-                    + " hp=" + pi.CurrentHp);
+                go.transform.position = position;
+                go.transform.rotation = rotation;
+                SingleLog.Log.LogInfo("[LUNATIC] steel armor respawned " + prefabName
+                    + " pos=" + position + " id=" + replacement.GetInstanceID());
             }
             catch (Exception ex)
             {
-                SingleLog.Log.LogWarning("[LUNATIC] steel armor revive failed: " + ex.Message);
+                SingleLog.Log.LogWarning("[LUNATIC] steel armor respawn failed: " + ex);
             }
-            return true;
         }
 
         /// <summary>自爆合约：敌人死亡时对周围英雄造成伤害。</summary>
