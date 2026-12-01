@@ -104,6 +104,32 @@ namespace LostCastleDebug
 
 
 
+    [HarmonyPatch(typeof(Equipment), "Start")]
+    internal static class HolySwordEnhancementPatch
+    {
+        private static void Postfix(Equipment __instance)
+        {
+            if (__instance == null || __instance.itemName != "Holy Sword")
+            {
+                return;
+            }
+            List<Equipment.EquipAttribute> attributes = __instance.basicAttributes;
+            for (int i = 0; attributes != null && i < attributes.Count; i++)
+            {
+                if (attributes[i] != null && attributes[i].type == Equipment.EquipAttributeType.ATTACK
+                    && attributes[i].value >= 150)
+                {
+                    return;
+                }
+            }
+            MaxStatTool.WriteJustice(SingleLog.Log, __instance);
+            SingleLog.Log.LogInfo("[WEAPON] Holy Sword attributes matched to God Sword; native skill preserved: "
+                + __instance.skill);
+        }
+    }
+
+
+
     /// <summary>
     /// 原生吸血天赋在部分击杀通知中会越界；隔离该监听器的异常，避免中断 Boss 动画与死亡标记。
     /// </summary>

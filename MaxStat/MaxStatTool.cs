@@ -239,7 +239,7 @@ namespace LostCastleDebug
                 log.LogInfo(desc);
 
                 // 展示计算后的 best (实际注入值)
-                if (targetName == "Sword Of Justice" || targetName == "God Sword")
+                if (targetName == "Sword Of Justice" || targetName == "God Sword" || targetName == "Holy Sword")
                 {
                     log.LogInfo("[MAX] will inject Justice preset to instance of " + targetName);
                 }

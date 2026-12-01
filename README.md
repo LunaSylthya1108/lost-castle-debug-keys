@@ -2,7 +2,7 @@
 
 基于 BepInEx 5 的《Lost Castle（失落城堡）》调试/辅助插件，覆盖 **属性刷满、Boss 连招、Boss 卡关修复、物品浏览器、一键被动、无技能 CD、移速加成** 等功能。
 
-所有作弊项均 **默认关闭**，首次运行在 `BepInEx/config/config.lostcastledebug.cfg` 中打开。
+各功能的默认值见下表，可在 `BepInEx/config/local.lostcastle.debug.cfg` 或「调试开关」页中调整。
 
 ---
 
@@ -14,11 +14,13 @@
 | **物品浏览器** | ✅ 开 | 列出全部武器/防具/被动/主动，点击即刷；`♥` 收藏置顶 |
 | **F9 属性刷满** | 读 | 选中物品后，生成满属性版本（仅对调试实例生效） |
 | **敌人血条** | ✅ 开 | 在小怪与 Boss 脚下显示血条与 当前生命/最大生命；友军、死亡及镜头外单位不显示 |
-| **God Sword 连招** | ❌ 关 | `Control+Shift+J` 释放 4 段连招：处决、圣剑、8 次剑雨与 25 发范围魔爆；技能期间获得星钢系列原生「不朽守护」，连段结束即移除 |
-| **挑战者大剑狂暴** | ✅ 开 | 手持 God Sword 自动附加狂暴：伤害/移速/攻速提升 + 光环特效，换武器/死亡自动撤销 |
+| **God/Holy Sword 强化连段** | ✅ 开 | 保留武器原生技能，随后追加处决、圣剑、剑雨与 25 发范围魔爆；技能期间获得星钢系列原生「不朽守护」，连段结束即移除 |
+| **Holy Sword 属性强化** | ✅ 开 | 保留单手剑分类、原技能和动画；属性对齐 God Sword 强化预设：攻击 150、防御 80、暴击 90、冷却缩减 60、移速 20，正常掉落与调试生成均生效 |
+| **挑战者大剑狂暴** | ✅ 开 | 仅手持 God Sword 时自动附加狂暴：伤害/移速/攻速提升 + 光环特效，换武器/死亡自动撤销 |
 | **炼狱模式** | ✅ 开 | 比噩梦更狠：敌人生命 ×3、速度 +40%、伤害 ×1.5，玩家伤害 ×0.7；每次清房保底掉落 4 个普通黄金宝箱（`goldenChest`，非黄金大宝箱）与 1 个随机被动 |
 | **噩梦 NPC 联动** | ✅ 开 | 在噩梦祭坛/NPC 选择噩梦时自动开启炼狱模式 |
-| **危机合约** | ✅ 可调 | 17 条可叠加词条（0~5 级，时限 0~3），总风险 83，独立合约界面 |
+| **危机合约** | ✅ 可调 | 19 条可叠加词条（0~5 级，时限 0~3、噩梦侵蚀 0~1），总风险 89，独立合约界面 |
+| **章节与场景直达** | ✅ 开 | 跳关页可选择当前出口，或跨章节选择普通场景、奖励房与 Boss；支持第五章、隐藏关、冰窟和废墟，使用原生场景加载流程 |
 | **解锁帧率** | ✅ 开 | 关闭垂直同步 + 强制 `targetFrameRate`（默认 240，可在面板内调） |
 | **Force Creature Damage** | ❌ 关 | 强制扣血，开启后会补调 `MonsterDie/Creature.die` 走完整死亡流程 |
 | **无技能 CD** | ❌ 关 | 技能立即可释放 |
@@ -46,7 +48,7 @@
 | `Ctrl + F5` | 重载配置文件 |
 | `Ctrl + Shift + D` | 瞬移到鼠标位置 |
 | `Ctrl + F2` | 导出物品列表到 `BepInEx/Export` |
-| `Control + Shift + J` | 释放鸿蒙剑连招（需 Config 开启） |
+| `Control + Shift + J` | 释放 God/Holy Sword 强化连段（需 Config 开启，保留原生技能） |
 | `Shift + 点击物品` | 一次刷 5 个 |
 | `点击 ♥` | 收藏/取消收藏（收藏项自动置顶） |
 
@@ -62,15 +64,17 @@ Core/ItemEntry.cs               浏览器里单条物品的 UI 数据
 MaxStat/EquipOptimizer.cs       属性池构建、best 属性聚合
 MaxStat/MaxStatTool.cs          WriteMax / WriteJustice、缓存管理、Apply 计划
 BossFix/BossTools.cs            ForceBossDeath、KillAllProperly 反射封装
-Combo/GodSwordCombo.cs          GodSwordCombo 主逻辑 + ComboRunner 协程
-Patches/Patches.cs              全部 HarmonyPatch（Trace / Armor / Cd / BossStage / CleanScene）
+Combo/GodSwordCombo.cs          God/Holy Sword 强化连段 + ComboRunner 协程
+Core/LunaticMode.cs             炼狱模式、危机合约与清房奖励主逻辑
+Patches/LunaticPatches.cs       敌人属性、进攻欲望、噩梦变体等 HarmonyPatch
+Patches/Patches.cs              武器强化、Boss 流程、角色与其他 HarmonyPatch
 LostCastleDebug.csproj          项目文件
 dist/LostCastleDebug.dll        编译产物
 ```
 
 ### 关键设计
 
-- **不污染 Resources.Load prefab**：P0 修复后，所有 WriteMax/WriteJustice 仅操作 `InstantiateItem` 返回的实例，不再修改全局 Equipment 资源。
+- **不污染 Resources.Load prefab**：WriteMax/WriteJustice 只操作已生成的 Equipment 实例；Holy Sword 在自身 `Equipment.Start` 后应用强化，不修改全局武器资源、技能引用或武器分类。
 - **不泄漏 EquipmentInfo.intro**：已删除 SyncInfo 调用，图鉴/商店文案不受调试注入影响。
 - **静态缓存随场景失效**：`OnSceneLoaded` 统一调用 `MaxStatTool.ResetCache()`、`GodSwordCombo.ResetCache()`、`GodSwordBerserk.Reset()`、`EquipOptimizer.ResetLogged()`、`BossStageTracePatch.ResetRecovered()`。
 - **日志统一单入口**：所有模块通过 `SingleLog.Log.LogInfo/Warning/Error` 写日志，BepInEx 中只产生一条 `[LostCastleDebug]` 日志源。
@@ -79,7 +83,7 @@ dist/LostCastleDebug.dll        编译产物
 
 ## BepInEx 配置项
 
-首次运行自动生成 `BepInEx/config/config.lostcastledebug.cfg`：
+首次运行自动生成 `BepInEx/config/local.lostcastle.debug.cfg`：
 
 | Section | Key | 默认 | 说明 |
 | --- | --- | --- | --- |
@@ -87,7 +91,7 @@ dist/LostCastleDebug.dll        编译产物
 | `Debug` | `NoSkillCd` | `false` | 技能无冷却 |
 | `Debug` | `ArmorSpeed` | `false` | 强制护甲移速（UI 显示层） |
 | `Debug` | `ArmorMoveSpeedOverride` | `-1.0` | 实际 MoveSpeed，-1 关闭，建议 `5.0` |
-| `Debug` | `GodSwordCombo` | `true` | 鸿蒙剑连招 |
+| `Debug` | `GodSwordCombo` | `true` | God/Holy Sword 原生技能后的强化连段 |
 | `Debug` | `GodSwordBerserk` | `true` | 持挑战者大剑时附加狂暴 |
 | `Debug` | `GodSwordBerserkDamage` | `1.5` | 狂暴伤害倍率（1.5 = +50%） |
 | `Debug` | `GodSwordBerserkSpeed` | `0.3` | 狂暴速度加成（0.3 = +30%） |
@@ -120,6 +124,8 @@ dist/LostCastleDebug.dll        编译产物
 | `Contracts` | `BarrenLevel` | `0` | 资源枯竭：掉落 -12%/级（0~5） |
 | `Contracts` | `CooldownLevel` | `0` | 技力迟滞：武器技能冷却时间 +15%/级（0~5，最高 75%） |
 | `Contracts` | `MedicalLevel` | `0` | 医疗管制：正向生命恢复效果 -15%/级（0~5，最高 75%） |
+| `Contracts` | `AggressionLevel` | `0` | 斗争本能：攻击/技能间隔 -10%、攻击前后摇 -8%、Boss 施法距离 +15%/级（0~5） |
+| `Contracts` | `NightmareVariantLevel` | `0` | 噩梦侵蚀：所有拥有原生噩梦变体的敌人生成后强制转化（0~1） |
 
 ### 危机合约
 
@@ -130,7 +136,7 @@ dist/LostCastleDebug.dll        编译产物
 - 底部「已选词条总览」实时列出当前勾选的所有词条与等级，随点击变化。
 - 「重置全部合约」一键清零。
 
-总风险按等级累加（每级 1 点，当前上限 83），并换算为 D/C/B/A/S 评级；达到当前风险上限时为 SSS。以后扩展词条并提高上限后，SSS 仍只对应新的满风险。
+总风险按等级累加（每级 1 点，当前上限 89），并换算为 D/C/B/A/S 评级；达到当前风险上限时为 SSS。以后扩展词条并提高上限后，SSS 仍只对应新的满风险。
 炼狱模式自带清房保底：原生 `GameStage.MasterConfirmStageClear` 结算后，每个有入口的战斗房间实例发放一次 4 个普通黄金宝箱（`goldenChest`，非黄金大宝箱）与 1 个随机被动；初始准备房和无入口初始房不发放，奖励不参与危机合约计分，也不修改出口或清房判定。
 「时限」词条只在真正的关卡场景计时，准备房间（StartStage）、主菜单与剧情场景会暂停倒计时；超时扣掉的生命会在进入下一个房间后恢复。
 
@@ -153,6 +159,8 @@ dist/LostCastleDebug.dll        编译产物
 | #15 | 环境：资源枯竭 | 金币/装备掉落概率 -12% | Lv.5 |
 | #16 | 战术限制：技力迟滞 | 武器技能冷却时间 +15%（满级 +75%） | Lv.5 |
 | #17 | 战术限制：医疗管制 | 正向生命恢复效果 -15%（满级 -75%） | Lv.5 |
+| #18 | 协同：斗争本能 | 敌人攻击/技能间隔 -10%、攻击前后摇 -8%、Boss 施法距离 +15% | Lv.5 |
+| #19 | 源石环境：噩梦侵蚀 | 所有拥有原生噩梦变体的敌人强制转化，保留原生外观、属性强化和专属招式 | Lv.1 |
 
 词条与炼狱模式基础倍率**乘法叠加**，例如 5 级生命膨胀 = 敌人生命 ×3 ×(1+2.0) = ×9。
 
@@ -175,6 +183,8 @@ dist/LostCastleDebug.dll        编译产物
 | `isHadDead == true` 但未结算 | 补调 `BossAI.BossDie()`；异常时直接补播 `monsterAnim.die()` |
 | 死亡动画未执行到末尾 | 显式调用 `EvtDieOver()` / `EvilHunterDieOver()`，失败时恢复输入层为 `GAME` |
 | 二阶段 Boss（`AI_Boss_DeathLord_II`） | 额外补播死亡动画 |
+| 亡灵之主双阶段 | 原生事件失效时补跑 `BornSickle()`；按原生顺序完成一阶段退场、二阶段出生、`ChangeBossUI()` 血条/Boss 列表切换和 `StartAI()`，不直接击杀二阶段或提前开门 |
+| 原生击杀通知异常 | 隔离 `LifeStealGenius.MonsterDead()` 的越界异常，避免中断死亡动画、Boss 死亡标记与结算 |
 | 第四章、隐藏关出口不固定 | 全灭 8 秒后调用关卡真实出口对象 `StageWayActive()` 结算，不使用硬编码场景名 |
 | 其他章节出口偏移 | 将 `exit_ways` 移动到 Boss 倒地处（`ai.transform.position + (BossExitOffsetX, 0, 0)`） |
 
@@ -208,13 +218,17 @@ copy bin\Release\netstandard2.1\LostCastleDebug.dll <游戏目录>\BepInEx\plugi
 | `[TRACE]` | Boss 存活状态每秒采样 |
 | `[FIX]` | 补调死亡流程 / 补播死亡动画 / 强制出口 |
 | `[MAX]` | 属性刷满计划（仅打印，不写全局资源） |
-| `[COMBO]` | 连招协程、伤害结算 |
+| `[COMBO]` | God/Holy Sword 原生技能名称、强化连段与伤害结算 |
+| `[WEAPON]` | Holy Sword 属性强化及原生技能保留信息 |
+| `[LUNATIC]` | 炼狱属性、合约、进攻欲望与噩梦变体转化 |
+| `[SKIP]` | 当前出口与跨章节场景直达 |
 | `[BROWSER]` | 物品浏览器加载 |
 
 ---
 
 ## 版本
 
+- **当前更新**：19 条危机合约、跨章节场景直达、亡灵之主完整双阶段流程，以及保留原生技能的 Holy Sword 属性与强化连段
 - **v2.7.4**：P0-P3 修复 + 文件拆分（7 文件 + SingleLog 统一 + Config 门控）
 - **v2.6**：BOSS 多阶段卡关修复 + 鸿蒙剑连招 + MaxStat 属性计算
 - **v2.5**：物品浏览器 / 被动一键获取 / 无技能 CD

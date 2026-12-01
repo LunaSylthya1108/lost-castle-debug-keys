@@ -89,11 +89,17 @@ namespace LostCastleDebug
             return eq != null && eq.itemName == "God Sword";
         }
 
+        internal static bool IsEmpoweredSword(HeroBase hero)
+        {
+            Equipment eq = hero != null ? hero.Weapon : null;
+            return eq != null && (eq.itemName == "God Sword" || eq.itemName == "Holy Sword");
+        }
+
         internal static void TryStart(HeroBase hero)
         {
             // P3-13: Config 开关, 默认开启
             if (DebugPlugin.GodSwordComboEnabled == null || !DebugPlugin.GodSwordComboEnabled.Value) return;
-            if (!IsGodSword(hero))
+            if (!IsEmpoweredSword(hero))
             {
                 return;
             }
@@ -102,7 +108,7 @@ namespace LostCastleDebug
             {
                 return;
             }
-            SingleLog.Log.LogInfo("[COMBO] start hero=" + hero.name);
+            SingleLog.Log.LogInfo("[COMBO] start hero=" + hero.name + " weapon=" + hero.Weapon.itemName);
             ComboRunner.Instance.StartCoroutine(Routine(hero, id));
         }
 

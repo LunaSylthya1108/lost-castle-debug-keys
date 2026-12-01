@@ -1226,7 +1226,7 @@ namespace LostCastleDebug
                 {
                     if (itemName == "Holy Sword")
                     {
-                        MaxStatTool.WriteMax(Logger, spawned, MaxStatTool.cachedWeaponBest, 0);
+                        MaxStatTool.WriteJustice(Logger, spawned);
                     }
                     else if (itemName == "Sword Of Justice" || itemName == "God Sword")
                     {
@@ -2832,7 +2832,7 @@ namespace LostCastleDebug
             ForceDamageEnabled.Value = GUILayout.Toggle(ForceDamageEnabled.Value, "  ForceDamage 强制扣血（可能卡 Boss 结算）", tabStyle);
             NoSkillCdEnabled.Value = GUILayout.Toggle(NoSkillCdEnabled.Value, "  无技能冷却", tabStyle);
             ArmorSpeedEnabled.Value = GUILayout.Toggle(ArmorSpeedEnabled.Value, "  护甲移速补丁", tabStyle);
-            GodSwordComboEnabled.Value = GUILayout.Toggle(GodSwordComboEnabled.Value, "  God Sword 三连技", tabStyle);
+            GodSwordComboEnabled.Value = GUILayout.Toggle(GodSwordComboEnabled.Value, "  God/Holy Sword 强化连段", tabStyle);
             GodSwordBerserkEnabled.Value = GUILayout.Toggle(GodSwordBerserkEnabled.Value, "  挑战者大剑自带狂暴（持剑即生效）", tabStyle);
             if (GodSwordBerserkEnabled.Value)
             {
