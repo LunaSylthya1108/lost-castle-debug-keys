@@ -183,6 +183,26 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractSteelAttackSpeedLevel); }
         }
+        internal static int OverlordCooldownLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractOverlordCooldownLevel); }
+        }
+        internal static int OverlordBarrageLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractOverlordBarrageLevel); }
+        }
+        internal static int OverlordBlastLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractOverlordBlastLevel); }
+        }
+        internal static int OverlordPursuitLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractOverlordPursuitLevel); }
+        }
+        internal static int OverlordHardnessLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractOverlordHardnessLevel); }
+        }
         internal static int RiskPoints
         {
             get
@@ -193,10 +213,12 @@ namespace LostCastleDebug
                     + ReflectLevel + SuicideLevel + BarrenLevel + CooldownLevel + MedicalLevel
                     + AggressionLevel + NightmareVariantLevel + EvolutionLevel
                     + SteelEliteLevel + SteelReinforcementLevel + SteelHpLevel + SteelSpeedLevel
-                    + SteelAttackLevel + SteelReviveLevel + SteelToughnessLevel + SteelAttackSpeedLevel;
+                    + SteelAttackLevel + SteelReviveLevel + SteelToughnessLevel + SteelAttackSpeedLevel
+                    + OverlordCooldownLevel + OverlordBarrageLevel + OverlordBlastLevel
+                    + OverlordPursuitLevel + OverlordHardnessLevel;
             }
         }
-        internal const int MaxRisk = 118;
+        internal const int MaxRisk = 143;
 
         /// <summary>按总风险折算合约评级；SSS 始终只在达到当前风险上限时出现。</summary>
         internal static string RiskRating
