@@ -16,6 +16,7 @@ namespace LostCastleDebug
         private static void Postfix(Monster __instance)
         {
             LunaticMode.ScaleMonster(__instance);
+            Overlord.ApplyMonsterStats(__instance);
         }
     }
 

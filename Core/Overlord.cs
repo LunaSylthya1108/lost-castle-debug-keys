@@ -131,7 +131,7 @@ namespace LostCastleDebug
             {
                 return;
             }
-            ApplyBaseStats(AccessTools.Field(typeof(AI_Boss_EvilHunter), "monster").GetValue(ai) as Monster);
+            ApplyMonsterStats(AccessTools.Field(typeof(AI_Boss_EvilHunter), "monster").GetValue(ai) as Monster);
             if (CooldownLevel <= 0)
             {
                 return;
@@ -152,7 +152,7 @@ namespace LostCastleDebug
             {
                 return;
             }
-            ApplyBaseStats(AccessTools.Field(typeof(AI_Boss_EvilHunter_P2), "monster").GetValue(ai) as Monster);
+            ApplyMonsterStats(AccessTools.Field(typeof(AI_Boss_EvilHunter_P2), "monster").GetValue(ai) as Monster);
             if (CooldownLevel > 0)
             {
                 float m = CooldownMult;
@@ -207,6 +207,30 @@ namespace LostCastleDebug
             {
                 monster.m_isCanFellDown = false;
             }
+        }
+
+        private static readonly System.Collections.Generic.HashSet<int> bossStatsApplied =
+            new System.Collections.Generic.HashSet<int>();
+
+        /// <summary>宝藏猎人初始化属性后应用基础四维；两阶段都走这里，按实例去重。</summary>
+        internal static void ApplyMonsterStats(Monster monster)
+        {
+            if (monster == null)
+            {
+                return;
+            }
+            if (monster.GetComponent<AI_Boss_EvilHunter>() == null
+                && monster.GetComponent<AI_Boss_EvilHunter_P2>() == null)
+            {
+                return;
+            }
+            if (!bossStatsApplied.Add(monster.GetInstanceID()))
+            {
+                return;
+            }
+            ApplyBaseStats(monster);
+            SingleLog.Log.LogInfo("[OVERLORD] boss stats hp=" + monster.propertiesInspector.maxHp
+                + " atk=" + monster.propertiesInspector.attack);
         }
 
         private static readonly System.Collections.Generic.Dictionary<int, float> invincibleUntil =
