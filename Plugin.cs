@@ -202,6 +202,7 @@ namespace LostCastleDebug
         private GUIStyle contractStepperStyle;
         private GUIStyle contractPipsStyle;
         private GUIStyle contractPipsDimStyle;
+        private GUIStyle contractGroupGoldStyle;
         private GUIStyle cardStyle;
         private GUIStyle cardActiveStyle;
         private GUIStyle cardTitleStyle;
@@ -1828,6 +1829,17 @@ namespace LostCastleDebug
             tabActiveStyle.normal.textColor = HexColor("0D1411");
             tabActiveStyle.hover.textColor = HexColor("0D1411");
 
+            Color gold = HexColor("E8B93F");
+            Texture2D texGold = BorderTex(gold, HexColor("F7DE8A"), 8);
+            contractGroupGoldStyle = new GUIStyle(tabStyle);
+            contractGroupGoldStyle.fontStyle = FontStyle.Bold;
+            contractGroupGoldStyle.normal.background = texGold;
+            contractGroupGoldStyle.hover.background = texGold;
+            contractGroupGoldStyle.active.background = texGold;
+            contractGroupGoldStyle.normal.textColor = HexColor("1B1508");
+            contractGroupGoldStyle.hover.textColor = HexColor("1B1508");
+            contractGroupGoldStyle.active.textColor = HexColor("1B1508");
+
             entryStyle = new GUIStyle(GUI.skin.button);
             entryStyle.fontSize = 14;
             entryStyle.alignment = TextAnchor.MiddleLeft;
@@ -2620,7 +2632,11 @@ namespace LostCastleDebug
                 ContractGroupSummary(ContractGroups[i], out selected, out risk, out count, out maxRisk);
                 string text = "指令集：" + ContractGroups[i] + "\n已选 " + selected + "/" + count
                     + " · RISK " + risk + "/" + maxRisk;
-                if (GUILayout.Button(text, i == contractGroup ? tabActiveStyle : tabStyle,
+                bool lit = count > 0 && selected >= count;
+                GUIStyle groupStyle = lit
+                    ? contractGroupGoldStyle
+                    : (i == contractGroup ? tabActiveStyle : tabStyle);
+                if (GUILayout.Button(text, groupStyle,
                     GUILayout.Height(48f), GUILayout.ExpandWidth(true)))
                 {
                     contractGroup = i;
@@ -2630,16 +2646,17 @@ namespace LostCastleDebug
                         ContractDef d = allContractDefs[j];
                         if (d.Group == ContractGroups[i] && d.Entry != null)
                         {
-                            d.Entry.Value = d.Max;
+                            d.Entry.Value = lit ? 0 : d.Max;
                         }
                     }
-                    SingleLog.Log.LogInfo("[LUNATIC] contract set max " + ContractGroups[i]);
+                    SingleLog.Log.LogInfo("[LUNATIC] contract set " + (lit ? "cleared " : "max ")
+                        + ContractGroups[i]);
                 }
             }
             GUILayout.EndScrollView();
             GUILayout.FlexibleSpace();
-            GUILayout.Label("点击指令集：本组全部点亮", contractMicroStyle);
-            GUILayout.Label("对应词条升至最高等级", contractMicroStyle);
+            GUILayout.Label("点击指令集：本组全部点亮（金色）", contractMicroStyle);
+            GUILayout.Label("再次点击：本组全部取消", contractMicroStyle);
             GUILayout.EndVertical();
             GUILayout.Space(8f);
 
