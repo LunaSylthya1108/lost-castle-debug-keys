@@ -292,7 +292,7 @@ namespace LostCastleDebug
             ContractSteelReviveLevel = Config.Bind("Contracts.SteelArmor", "ReviveLevel", 0, "钢甲: 恶灵铠甲首次死亡后在原地生成一个同类型新个体 (0~1)");
             ContractSteelToughnessLevel = Config.Bind("Contracts.SteelArmor", "ToughnessLevel", 0, "钢甲: 恶灵铠甲韧性每级 200, 满级 1000 (0~5)");
             ContractSteelAttackSpeedLevel = Config.Bind("Contracts.SteelArmor", "AttackSpeedLevel", 0, "钢甲: 恶灵铠甲攻击间隔和前后摇每级 -10%, 满级 -50% (0~5)");
-            ContractOverlordCooldownLevel = Config.Bind("Contracts.Overlord", "CooldownLevel", 0, "君临: 堕落的宝藏猎人全部技能冷却每级 -8%, 满级 -40% (0~5)");
+            ContractOverlordCooldownLevel = Config.Bind("Contracts.Overlord", "CooldownLevel", 0, "君临: 全部技能冷却每级 -8%, 攻击计时推进 +50%/级 (0~5)");
             ContractOverlordBarrageLevel = Config.Bind("Contracts.Overlord", "BarrageLevel", 0, "君临: 箭雨支数 +6/级, 每波水晶弹 +2/级, 箭雨落点半径 +10%/级 (0~5)");
             ContractOverlordBlastLevel = Config.Bind("Contracts.Overlord", "BlastLevel", 0, "君临: 二阶段贴身爆炸间隔 -12%/级, 落点偏移 +12%/级 (0~5)");
             ContractOverlordPursuitLevel = Config.Bind("Contracts.Overlord", "PursuitLevel", 0, "君临: 突进触发距离 +15%/级, 3 级起每次连段后换武器 (0~5)");
@@ -300,7 +300,7 @@ namespace LostCastleDebug
             ContractOverlordHpLevel = Config.Bind("Contracts.Overlord", "HpLevel", 0, "君临: 堕落的宝藏猎人两阶段生命值每级 +40%, 满级 +200% (0~5)");
             ContractOverlordAttackLevel = Config.Bind("Contracts.Overlord", "AttackLevel", 0, "君临: 堕落的宝藏猎人两阶段攻击力每级 +30%, 满级 +150% (0~5)");
             ContractOverlordSpeedLevel = Config.Bind("Contracts.Overlord", "SpeedLevel", 0, "君临: 堕落的宝藏猎人两阶段移动速度每级 +20%, 满级 +100% (0~5)");
-            ContractOverlordAttackSpeedLevel = Config.Bind("Contracts.Overlord", "AttackSpeedLevel", 0, "君临: 堕落的宝藏猎人两阶段动作速度每级 +10%, 满级 +50% (0~5)");
+            ContractOverlordAttackSpeedLevel = Config.Bind("Contracts.Overlord", "AttackSpeedLevel", 0, "君临: 堕落的宝藏猎人两阶段动作速度每级 +5%, 满级 +25% (0~5)");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
                 "MaxStatTool 开启 (默认开启)");
             BossForceExitEnabled = Config.Bind("Cheats", "BossForceExit", true,
@@ -2272,7 +2272,7 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#26", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：不屈苏生", Effect = lv => lv > 0 ? "恶灵铠甲首次死亡后原地补生 1 次，补生体不再复活" : "未启用", Entry = ContractSteelReviveLevel, Max = 1 },
                     new ContractDef { Id = "#27", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：千钧韧性", Effect = lv => lv > 0 ? "恶灵铠甲基础与当前韧性提升至 " + (200 * lv) : "未启用", Entry = ContractSteelToughnessLevel, Max = 5 },
                     new ContractDef { Id = "#28", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：迅捷攻势", Effect = lv => lv > 0 ? "攻击/技能间隔与前后摇 -" + (10 * lv) + "%（动作速度 x" + (1f / (1f - 0.1f * lv)).ToString("0.##") + "）" : "未启用", Entry = ContractSteelAttackSpeedLevel, Max = 5 },
-                    new ContractDef { Id = "#29", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：疾风骤雨", Effect = lv => lv > 0 ? "两阶段全部技能冷却 " + Pct(-8 * lv) + "（每级 -8%）" : "未启用", Entry = ContractOverlordCooldownLevel, Max = 5 },
+                    new ContractDef { Id = "#29", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：疾风骤雨", Effect = lv => lv > 0 ? "全部技能冷却 " + Pct(-8 * lv) + " · 攻击计时推进 " + Pct(50 * lv) : "未启用", Entry = ContractOverlordCooldownLevel, Max = 5 },
                     new ContractDef { Id = "#30", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：万箭齐发", Effect = lv => lv > 0 ? "箭雨 " + (30 + 6 * lv) + " 支 · 每波水晶弹 " + (8 + 2 * lv) + " 发 · 落点半径 " + Pct(10 * lv) : "未启用", Entry = ContractOverlordBarrageLevel, Max = 5 },
                     new ContractDef { Id = "#31", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：烈焰扩散", Effect = lv => lv > 0 ? "二阶段贴身爆炸间隔 " + Pct(-12 * lv) + " · 落点偏移 " + Pct(12 * lv) : "未启用", Entry = ContractOverlordBlastLevel, Max = 5 },
                     new ContractDef { Id = "#32", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：穷追猛打", Effect = lv => lv > 0 ? "突进判定距离 " + Pct(15 * lv) + (lv >= 3 ? " · 每次连段后换武器" : "") : "未启用", Entry = ContractOverlordPursuitLevel, Max = 5 },
@@ -2280,7 +2280,7 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#34", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：不动如山", Effect = lv => lv > 0 ? "两阶段生命值 " + Pct(40 * lv) + "（每级 +40%）" : "未启用", Entry = ContractOverlordHpLevel, Max = 5 },
                     new ContractDef { Id = "#35", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：灭世锋芒", Effect = lv => lv > 0 ? "两阶段攻击力 " + Pct(30 * lv) + "（每级 +30%）" : "未启用", Entry = ContractOverlordAttackLevel, Max = 5 },
                     new ContractDef { Id = "#36", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：疾影随行", Effect = lv => lv > 0 ? "两阶段移动速度 " + Pct(20 * lv) + "（每级 +20%）" : "未启用", Entry = ContractOverlordSpeedLevel, Max = 5 },
-                    new ContractDef { Id = "#37", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：迅疾连斩", Effect = lv => lv > 0 ? "两阶段动作速度 " + Pct(10 * lv) + "（每级 +10%）" : "未启用", Entry = ContractOverlordAttackSpeedLevel, Max = 5 },
+                    new ContractDef { Id = "#37", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：迅疾连斩", Effect = lv => lv > 0 ? "两阶段动作速度 " + Pct(5 * lv) + "（每级 +5%）" : "未启用", Entry = ContractOverlordAttackSpeedLevel, Max = 5 },
                 };
                 for (int i = 0; i < contractDefs.Length; i++)
                 {

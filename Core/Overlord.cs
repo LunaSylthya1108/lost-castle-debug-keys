@@ -184,8 +184,34 @@ namespace LostCastleDebug
             }
             if (AttackSpeedLevel > 0)
             {
-                monster.multiplyAnimSpeedFactor(1f + 0.1f * AttackSpeedLevel);
+                monster.multiplyAnimSpeedFactor(1f + 0.05f * AttackSpeedLevel);
             }
+        }
+
+        /// <summary>攻击计时额外推进倍率：每级 +50%，满级 3 倍。</summary>
+        internal static float TickBoost
+        {
+            get { return 0.5f * CooldownLevel; }
+        }
+
+        /// <summary>在原生 Update 之后额外推进攻击计时，直接提高出招频率。</summary>
+        internal static void BoostAttackTimer(object ai, string fieldName)
+        {
+            if (CooldownLevel <= 0 || ai == null)
+            {
+                return;
+            }
+            FieldInfo field = AccessTools.Field(ai.GetType(), fieldName);
+            if (field == null || field.FieldType != typeof(float))
+            {
+                return;
+            }
+            float timer = (float)field.GetValue(ai);
+            if (timer <= 0f)
+            {
+                return;
+            }
+            field.SetValue(ai, timer - Time.deltaTime * TickBoost);
         }
 
         private static void ScaleField(object instance, string name, float mult)

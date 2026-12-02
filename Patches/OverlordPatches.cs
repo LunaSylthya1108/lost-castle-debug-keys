@@ -179,6 +179,106 @@ namespace LostCastleDebug
         }
     }
 
+    /// <summary>君临：额外推进一阶段各攻击计时，提高出招频率。</summary>
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter), "UpdateAttack0")]
+    internal static class OverlordTickAttack0Patch
+    {
+        private static void Postfix(AI_Boss_EvilHunter __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_attack0_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter), "UpdateAttack1")]
+    internal static class OverlordTickAttack1Patch
+    {
+        private static void Postfix(AI_Boss_EvilHunter __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_attack1_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter), "UpdateAttack2")]
+    internal static class OverlordTickAttack2Patch
+    {
+        private static void Postfix(AI_Boss_EvilHunter __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_attack2_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter), "UpdateAttack3")]
+    internal static class OverlordTickAttack3Patch
+    {
+        private static void Postfix(AI_Boss_EvilHunter __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_attack3_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter), "UpdateSkill")]
+    internal static class OverlordTickSkillPatch
+    {
+        private static void Postfix(AI_Boss_EvilHunter __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_skill_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter), "UpdateDashAtk")]
+    internal static class OverlordTickDashPatch
+    {
+        private static void Postfix(AI_Boss_EvilHunter __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_dashAtk_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter_P2), "UpdateAttack0")]
+    internal static class OverlordTickP2Attack0Patch
+    {
+        private static void Postfix(AI_Boss_EvilHunter_P2 __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_attack0_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter_P2), "UpdateAttack1")]
+    internal static class OverlordTickP2Attack1Patch
+    {
+        private static void Postfix(AI_Boss_EvilHunter_P2 __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_attack1_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter_P2), "UpdateAttack2")]
+    internal static class OverlordTickP2Attack2Patch
+    {
+        private static void Postfix(AI_Boss_EvilHunter_P2 __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_attack2_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter_P2), "UpdateAttack3")]
+    internal static class OverlordTickP2Attack3Patch
+    {
+        private static void Postfix(AI_Boss_EvilHunter_P2 __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_attack3_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_EvilHunter_P2), "UpdateSkill")]
+    internal static class OverlordTickP2SkillPatch
+    {
+        private static void Postfix(AI_Boss_EvilHunter_P2 __instance)
+        {
+            Overlord.BoostAttackTimer(__instance, "cast_skill_timer");
+        }
+    }
+
     /// <summary>君临：P1 伤害硬度。</summary>
     [HarmonyPatch(typeof(AI_Boss_EvilHunter), "EvtSetDamageInfoHardValue")]
     internal static class OverlordHardValuePatch
