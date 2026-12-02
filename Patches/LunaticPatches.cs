@@ -507,7 +507,7 @@ namespace LostCastleDebug
 
         private static bool IsRangeDecisionMethod(string name)
         {
-            if (name == "Update" || name == "ChoiceAttackMode"
+            if (name == "Update" || name == "ChoiceAttackMode" || name == "UpdateNearbyExplosion"
                 || name.StartsWith("UpdateCast", StringComparison.Ordinal))
             {
                 return true;
@@ -533,13 +533,22 @@ namespace LostCastleDebug
                 {
                     continue;
                 }
-                bool distance = called.DeclaringType == typeof(MyMath) && called.Name == "Distance";
+                bool distance = called.DeclaringType == typeof(MyMath)
+                    && (called.Name == "Distance" || called.Name == "DistanceYHalf");
                 bool abs = __originalMethod.Name != "Update" && called.DeclaringType == typeof(Mathf)
                     && called.Name == "Abs" && called is MethodInfo
                     && ((MethodInfo)called).ReturnType == typeof(float);
                 if (distance || abs)
                 {
                     yield return new CodeInstruction(OpCodes.Call, scale);
+                    Type declaring = __originalMethod.DeclaringType;
+                    if (declaring == typeof(AI_Boss_DeathSpirit)
+                        || declaring == typeof(AI_Boss_DeathSpiritFinal_MainBody))
+                    {
+                        yield return new CodeInstruction(OpCodes.Ldarg_0);
+                        yield return new CodeInstruction(OpCodes.Call,
+                            AccessTools.Method(typeof(Necromancer), nameof(Necromancer.ScalePursuitDistance)));
+                    }
                 }
             }
         }

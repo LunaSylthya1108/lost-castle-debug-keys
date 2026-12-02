@@ -4,150 +4,128 @@ using System.Reflection;
 using System.Reflection.Emit;
 using HarmonyLib;
 using Teran;
+using UnityEngine;
 
 namespace LostCastleDebug
 {
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II), "Start")]
+    [HarmonyPatch(typeof(AI_Boss_DeathSpirit), "Start")]
     internal static class NecromancerPhaseOneStartPatch
     {
-        private static void Postfix(AI_Boss_DeathLord_II __instance)
+        private static void Postfix(AI_Boss_DeathSpirit __instance)
         {
             __instance.StartCoroutine(Necromancer.ApplyPhaseOneNextFrame(__instance));
         }
     }
 
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II_P2), "Start")]
+    [HarmonyPatch(typeof(AI_Boss_DeathSpiritFinal_MainBody), "Start")]
     internal static class NecromancerPhaseTwoStartPatch
     {
-        private static void Postfix(AI_Boss_DeathLord_II_P2 __instance)
+        private static void Postfix(AI_Boss_DeathSpiritFinal_MainBody __instance)
         {
             __instance.StartCoroutine(Necromancer.ApplyPhaseTwoNextFrame(__instance));
         }
     }
 
-    /// <summary>亡者狂热：两阶段必定执行的真实攻击计时推进。</summary>
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II), "Update")]
+    [HarmonyPatch(typeof(AI_Boss_DeathSpirit), "Update")]
     internal static class NecromancerPhaseOneUpdatePatch
     {
-        private static void Postfix(AI_Boss_DeathLord_II __instance)
+        private static void Postfix(AI_Boss_DeathSpirit __instance)
         {
-            Necromancer.BoostAttackTimer(__instance, "heavyAtk_timer");
-            Necromancer.BoostAttackTimer(__instance, "reaphookThrow_timer");
+            Necromancer.BoostPhaseOneTimers(__instance);
         }
     }
 
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II_P2), "Update")]
+    [HarmonyPatch(typeof(AI_Boss_DeathSpiritFinal_MainBody), "Update")]
     internal static class NecromancerPhaseTwoUpdatePatch
     {
-        private static void Postfix(AI_Boss_DeathLord_II_P2 __instance)
+        private static void Postfix(AI_Boss_DeathSpiritFinal_MainBody __instance)
         {
-            Necromancer.BoostAttackTimer(__instance, "biteAtk_timer");
+            Necromancer.BoostPhaseTwoTimers(__instance);
         }
     }
 
-    /// <summary>亡者狂热：一阶段重击与投镰计时。</summary>
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II), "UpdateHeavyAttack")]
-    internal static class NecromancerHeavyAttackPatch
+    [HarmonyPatch(typeof(AI_Boss_DeathSpirit), "EvtBornEvilGate")]
+    internal static class NecromancerEvilGatePatch
     {
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        private static void Postfix(AI_Boss_DeathSpirit __instance)
         {
-            return NecromancerThresholds.Scale(instructions,
-                AccessTools.Method(typeof(Necromancer), nameof(Necromancer.ScalePursuitRange)), 3f, 0.8f, 4f);
+            Necromancer.RepeatEvilGate(__instance);
         }
     }
 
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II), "UpdateReaphookThrow")]
-    internal static class NecromancerReaphookAttackPatch
+    [HarmonyPatch(typeof(AI_Boss_DeathSpirit), "EvtBornLightning")]
+    internal static class NecromancerLightningPatch
     {
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        private static void Postfix(AI_Boss_DeathSpirit __instance)
         {
-            return NecromancerThresholds.Scale(instructions,
-                AccessTools.Method(typeof(Necromancer), nameof(Necromancer.ScalePursuitRange)), 4f, 1.5f, 7f);
+            Necromancer.RepeatLightning(__instance);
         }
     }
 
-    /// <summary>亡者狂热：二阶段追咬计时。</summary>
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II_P2), "UpdateAtkBite")]
-    internal static class NecromancerBiteAttackPatch
+    /// <summary>魂首均为独立 MonoBehaviour；只补丁具体类型的 Start，避免基类与派生重复执行。</summary>
+    [HarmonyPatch]
+    internal static class NecromancerHeadStartPatch
     {
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
+        private static IEnumerable<MethodBase> TargetMethods()
         {
-            return NecromancerThresholds.Scale(instructions,
-                AccessTools.Method(typeof(Necromancer), nameof(Necromancer.ScalePursuitRange)), 2.1f, 0.8f, 4f);
-        }
-    }
-
-    /// <summary>魂镰轮回与万魂镰阵：只增强隐藏关本次投出的原生双镰。</summary>
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II), "OnEventBornReaphook")]
-    internal static class NecromancerReaphookSpawnPatch
-    {
-        private static void Prefix(out HashSet<int> __state)
-        {
-            __state = Necromancer.CaptureReaphooks();
+            return HeadMethods("Start");
         }
 
-        private static void Postfix(HashSet<int> __state)
+        private static void Postfix(AI_Boss_DeathSpiritFinal_Head_Base __instance)
         {
-            Necromancer.EnhanceReaphooks(__state);
+            __instance.StartCoroutine(Necromancer.ApplyHeadNextFrame(__instance));
         }
-    }
 
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II_OffHand), "Start")]
-    internal static class NecromancerOffHandStartPatch
-    {
-        private static void Postfix(AI_Boss_DeathLord_II_OffHand __instance)
+        internal static IEnumerable<MethodBase> HeadMethods(string name)
         {
-            Necromancer.ApplyOffHand(__instance);
-        }
-    }
-
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II_OffHand), "attack")]
-    internal static class NecromancerOffHandAttackPatch
-    {
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
-        {
-            return NecromancerThresholds.Scale(instructions,
-                AccessTools.Method(typeof(Necromancer), nameof(Necromancer.ScaleOffHandRange)), 2f, 0.4f);
-        }
-    }
-
-    [HarmonyPatch(typeof(AI_Boss_DeathLord_II_OffHand), "Update")]
-    internal static class NecromancerOffHandDashPatch
-    {
-        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
-        {
-            List<CodeInstruction> list = new List<CodeInstruction>(instructions);
-            MethodInfo scale = AccessTools.Method(typeof(Necromancer), nameof(Necromancer.ScaleOffHandDashSpeed));
-            for (int i = 0; i < list.Count; i++)
+            Type[] types = typeof(AI_Boss_DeathSpiritFinal_Head_Base).Assembly.GetTypes();
+            for (int i = 0; i < types.Length; i++)
             {
-                yield return list[i];
-                if (list[i].opcode == OpCodes.Ldc_R4 && (float)list[i].operand == 4f
-                    && i + 1 < list.Count && list[i + 1].opcode == OpCodes.Mul)
+                Type type = types[i];
+                if (type == typeof(AI_Boss_DeathSpiritFinal_Head_Base)
+                    || !typeof(AI_Boss_DeathSpiritFinal_Head_Base).IsAssignableFrom(type))
                 {
-                    yield return new CodeInstruction(OpCodes.Call, scale);
+                    continue;
+                }
+                MethodInfo method = type.GetMethod(name,
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
+                    null, Type.EmptyTypes, null);
+                if (method != null && !method.IsAbstract)
+                {
+                    yield return method;
                 }
             }
         }
     }
 
-    /// <summary>仅缩放距离比较常量，保留同名数值在动画与计时公式中的原生含义。</summary>
-    internal static class NecromancerThresholds
+    [HarmonyPatch]
+    internal static class NecromancerHeadUpdatePatch
     {
-        internal static IEnumerable<CodeInstruction> Scale(IEnumerable<CodeInstruction> instructions,
-            MethodInfo scale, params float[] targets)
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            return NecromancerHeadStartPatch.HeadMethods("Update");
+        }
+
+        private static void Postfix(AI_Boss_DeathSpiritFinal_Head_Base __instance)
+        {
+            Necromancer.BoostHeadTimer(__instance);
+        }
+    }
+
+    /// <summary>游魂杀阵：提高本体允许同时出手的魂首数量。</summary>
+    [HarmonyPatch(typeof(AI_Boss_DeathSpiritFinal_MainBody), "UpdateAttackJob")]
+    internal static class NecromancerHeadConcurrencyPatch
+    {
+        private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             List<CodeInstruction> list = new List<CodeInstruction>(instructions);
+            MethodInfo scale = AccessTools.Method(typeof(Necromancer), nameof(Necromancer.ScaleHeadAttackLimit));
             for (int i = 0; i < list.Count; i++)
             {
-                CodeInstruction instruction = list[i];
-                yield return instruction;
-                if (instruction.opcode != OpCodes.Ldc_R4
-                    || Array.IndexOf(targets, (float)instruction.operand) < 0 || i + 1 >= list.Count)
-                {
-                    continue;
-                }
-                OpCode next = list[i + 1].opcode;
-                if (next == OpCodes.Bge_Un || next == OpCodes.Bge_Un_S)
+                yield return list[i];
+                if (i + 1 < list.Count
+                    && (list[i].opcode == OpCodes.Ldc_I4_4 || list[i].opcode == OpCodes.Ldc_I4_5)
+                    && list[i + 1].opcode == OpCodes.Stloc_0)
                 {
                     yield return new CodeInstruction(OpCodes.Call, scale);
                 }

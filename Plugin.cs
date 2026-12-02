@@ -319,11 +319,11 @@ namespace LostCastleDebug
             ContractOverlordPierceLevel = Config.Bind("Contracts.Overlord", "PierceLevel", 0, "君临: 弓箭状态下射出的箭全部变为穿刺箭 (0~1)");
             ContractOverlordNoFallLevel = Config.Bind("Contracts.Overlord", "NoFallLevel", 0, "君临: 堕落的宝藏猎人不会因受击倒地 (0~1)");
             ContractOverlordPhaseGuardLevel = Config.Bind("Contracts.Overlord", "PhaseGuardLevel", 0, "君临: 二阶段开始时获得 15 秒无敌 (0~1)");
-            ContractNecromancerCooldownLevel = Config.Bind("Contracts.Necromancer", "CooldownLevel", 0, "死灵: 重击/投镰/追咬冷却每级 -12%, 攻击计时推进 +200%/级 (0~5)");
-            ContractNecromancerSoulScytheLevel = Config.Bind("Contracts.Necromancer", "SoulScytheLevel", 0, "死灵: 魂镰回旋次数 +1/级, 飞行速度与距离 +10%/级 (0~5)");
-            ContractNecromancerScytheArrayLevel = Config.Bind("Contracts.Necromancer", "ScytheArrayLevel", 0, "死灵: 每次投镰总数量 +1/级, 原生 2 把 (0~5)");
-            ContractNecromancerPursuitLevel = Config.Bind("Contracts.Necromancer", "PursuitLevel", 0, "死灵: 重击/投镰/追咬索敌与出手距离 +15%/级 (0~5)");
-            ContractNecromancerOffHandLevel = Config.Bind("Contracts.Necromancer", "OffHandLevel", 0, "死灵: 魂侍移速 +20%/级, 歇息概率 -10 个百分点/级, 攻击距离与突进速度 +15%/级 (0~5)");
+            ContractNecromancerCooldownLevel = Config.Bind("Contracts.Necromancer", "CooldownLevel", 0, "死灵: 亡灵之主两阶段全部攻击与魂首冷却每级 -12%, 攻击计时推进 +200%/级 (0~5)");
+            ContractNecromancerSoulScytheLevel = Config.Bind("Contracts.Necromancer", "SoulScytheLevel", 0, "死灵: 一阶段每次魔弹门额外 +1 道/级 (0~5)");
+            ContractNecromancerScytheArrayLevel = Config.Bind("Contracts.Necromancer", "ScytheArrayLevel", 0, "死灵: 一阶段每次邪雷额外 +1 道/级 (0~5)");
+            ContractNecromancerPursuitLevel = Config.Bind("Contracts.Necromancer", "PursuitLevel", 0, "死灵: 一阶段施法距离与最终阶段魂首攻击范围 +15%/级 (0~5)");
+            ContractNecromancerOffHandLevel = Config.Bind("Contracts.Necromancer", "OffHandLevel", 0, "死灵: 魂首移速 +20%/级, 同时出手上限 +1/级 (0~5)");
             ContractNecromancerHpLevel = Config.Bind("Contracts.Necromancer", "HpLevel", 0, "死灵: 隐藏关亡灵之主两阶段生命值 +100%/级 (0~5)");
             ContractNecromancerAttackLevel = Config.Bind("Contracts.Necromancer", "AttackLevel", 0, "死灵: 隐藏关亡灵之主两阶段攻击力 +30%/级 (0~5)");
             ContractNecromancerSpeedLevel = Config.Bind("Contracts.Necromancer", "SpeedLevel", 0, "死灵: 隐藏关亡灵之主两阶段移动速度 +20%/级 (0~5)");
@@ -2323,11 +2323,11 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#38", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：穿云利箭", Effect = lv => lv > 0 ? "弓箭状态下射出的箭全部变为穿刺箭，命中后继续飞行" : "未启用", Entry = ContractOverlordPierceLevel, Max = 1 },
                     new ContractDef { Id = "#39", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：不倒之躯", Effect = lv => lv > 0 ? "堕落的宝藏猎人不会因受击倒地" : "未启用", Entry = ContractOverlordNoFallLevel, Max = 1 },
                     new ContractDef { Id = "#40", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：君威庇护", Effect = lv => lv > 0 ? "二阶段开始时获得 15 秒无敌" : "未启用", Entry = ContractOverlordPhaseGuardLevel, Max = 1 },
-                    new ContractDef { Id = "#41", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：亡者狂热", Effect = lv => lv > 0 ? "重击/投镰/追咬冷却 " + Pct(-12 * lv) + " · 攻击计时推进 " + Pct(200 * lv) : "未启用", Entry = ContractNecromancerCooldownLevel, Max = 5 },
-                    new ContractDef { Id = "#42", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：魂镰轮回", Effect = lv => lv > 0 ? "魂镰回旋次数 +" + lv + " · 飞行速度与距离 " + Pct(10 * lv) : "未启用", Entry = ContractNecromancerSoulScytheLevel, Max = 5 },
-                    new ContractDef { Id = "#43", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：万魂镰阵", Effect = lv => lv > 0 ? "每次投镰 " + (2 + lv) + " 把魂镰（原生 2 把）" : "未启用", Entry = ContractNecromancerScytheArrayLevel, Max = 5 },
-                    new ContractDef { Id = "#44", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：索命追魂", Effect = lv => lv > 0 ? "重击/投镰/追咬索敌与出手距离 " + Pct(15 * lv) : "未启用", Entry = ContractNecromancerPursuitLevel, Max = 5 },
-                    new ContractDef { Id = "#45", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：游魂杀阵", Effect = lv => lv > 0 ? "魂侍移速 " + Pct(20 * lv) + " · 歇息概率 -" + (10 * lv) + " 个百分点 · 攻击距离/突进速度 " + Pct(15 * lv) : "未启用", Entry = ContractNecromancerOffHandLevel, Max = 5 },
+                    new ContractDef { Id = "#41", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：亡者狂热", Effect = lv => lv > 0 ? "两阶段全部攻击与魂首冷却 " + Pct(-12 * lv) + " · 攻击计时推进 " + Pct(200 * lv) : "未启用", Entry = ContractNecromancerCooldownLevel, Max = 5 },
+                    new ContractDef { Id = "#42", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：魂门轮回", Effect = lv => lv > 0 ? "每次魔弹门 " + (1 + lv) + " 道（原生 1 道）" : "未启用", Entry = ContractNecromancerSoulScytheLevel, Max = 5 },
+                    new ContractDef { Id = "#43", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：万魂雷狱", Effect = lv => lv > 0 ? "每次邪雷 " + (1 + lv) + " 道（原生 1 道）" : "未启用", Entry = ContractNecromancerScytheArrayLevel, Max = 5 },
+                    new ContractDef { Id = "#44", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：索命追魂", Effect = lv => lv > 0 ? "一阶段施法距离与魂首攻击范围 " + Pct(15 * lv) : "未启用", Entry = ContractNecromancerPursuitLevel, Max = 5 },
+                    new ContractDef { Id = "#45", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：游魂杀阵", Effect = lv => lv > 0 ? "魂首移速 " + Pct(20 * lv) + " · 同时出手上限 +" + lv : "未启用", Entry = ContractNecromancerOffHandLevel, Max = 5 },
                     new ContractDef { Id = "#46", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：不灭魂躯", Effect = lv => lv > 0 ? "两阶段生命值 " + Pct(100 * lv) : "未启用", Entry = ContractNecromancerHpLevel, Max = 5 },
                     new ContractDef { Id = "#47", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：噬魂魔刃", Effect = lv => lv > 0 ? "两阶段攻击力 " + Pct(30 * lv) : "未启用", Entry = ContractNecromancerAttackLevel, Max = 5 },
                     new ContractDef { Id = "#48", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：幽魂疾行", Effect = lv => lv > 0 ? "两阶段移动速度 " + Pct(20 * lv) : "未启用", Entry = ContractNecromancerSpeedLevel, Max = 5 },
@@ -2450,7 +2450,7 @@ namespace LostCastleDebug
                 case "险地": return "持续腐蚀、攻击反噬与敌人死亡危害";
                 case "缺失": return "作战时限与资源获取限制";
                 case "钢甲": return "两种恶灵铠甲的专属精英、增援、属性与重生";
-                case "死灵": return "隐藏关亡灵之主的魂镰、魂侍、追猎与基础四维";
+                case "死灵": return "隐藏关亡灵之主的魔弹门、邪雷、魂首、追猎与基础四维";
                 default: return "敌人属性、精英、行为、噩梦变体与上位替代";
             }
         }
