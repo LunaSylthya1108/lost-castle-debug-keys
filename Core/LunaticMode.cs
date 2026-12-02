@@ -1300,37 +1300,24 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>等原生 Start 完成后再缩减攻击间隔，避免被各 AI 的初始化覆盖。</summary>
+        /// <summary>钢甲专属攻速在原生 Start 后叠加；全局斗争本能统一由 AI Update 推进真实计时。</summary>
         internal static IEnumerator ApplyAggressionNextFrame(MonsterAI ai)
         {
             yield return new WaitForEndOfFrame();
             bool steelHaste = ai != null && IsDemonArmor(ai) && SteelAttackSpeedLevel > 0;
-            if (!Enabled || ai == null || (AggressionLevel <= 0 && !steelHaste))
+            if (!Enabled || ai == null || !steelHaste)
             {
                 yield break;
             }
-            float steelIntervalFactor = steelHaste ? 1f - 0.1f * SteelAttackSpeedLevel : 1f;
-            float factor = ActionIntervalMult(ai);
-            Traverse traverse = Traverse.Create(ai);
-            ai.attack_rate *= factor;
-            float skillRate = traverse.Field("skill_rate").GetValue<float>();
-            traverse.Field("skill_rate").SetValue(skillRate * factor);
-            float attackTimer = traverse.Field("attack_timer").GetValue<float>();
-            float skillTimer = traverse.Field("skill_timer").GetValue<float>();
-            traverse.Field("attack_timer").SetValue(Mathf.Min(attackTimer, ai.attack_rate));
-            traverse.Field("skill_timer").SetValue(Mathf.Min(skillTimer, skillRate * factor));
-            ScaleAttackIntervals(ai, factor);
-            if (steelHaste)
+            float factor = Mathf.Max(0.1f, 1f - 0.1f * SteelAttackSpeedLevel);
+            Monster armor = ai.GetComponent<Monster>();
+            float animationFactor = 1f / factor;
+            if (armor != null)
             {
-                Monster armor = ai.GetComponent<Monster>();
-                float animationFactor = 1f / Mathf.Max(0.1f, steelIntervalFactor);
-                if (armor != null)
-                {
-                    armor.multiplyAnimSpeedFactor(animationFactor);
-                }
-                SingleLog.Log.LogInfo("[LUNATIC] steel attack haste " + ai.name
-                    + " interval=x" + factor.ToString("F2") + " anim=x" + animationFactor.ToString("F2"));
+                armor.multiplyAnimSpeedFactor(animationFactor);
             }
+            SingleLog.Log.LogInfo("[LUNATIC] steel attack haste " + ai.name
+                + " interval=x" + factor.ToString("F2") + " anim=x" + animationFactor.ToString("F2"));
         }
 
         /// <summary>普通敌人的真实攻击/歇息计时倍率；钢甲攻速可独立于斗争本能生效。</summary>
@@ -1342,50 +1329,6 @@ namespace LostCastleDebug
                 factor *= Mathf.Max(0.1f, 1f - 0.1f * SteelAttackSpeedLevel);
             }
             return factor;
-        }
-
-        internal static IEnumerator ApplyBossAggressionNextFrame(BossAI ai)
-        {
-            yield return new WaitForEndOfFrame();
-            if (!Enabled || AggressionLevel <= 0 || ai == null)
-            {
-                yield break;
-            }
-            ScaleAttackIntervals(ai, FinalEnemyAttackIntervalMult);
-            SingleLog.Log.LogInfo("[LUNATIC] aggression " + ai.GetType().Name
-                + " interval=x" + FinalEnemyAttackIntervalMult.ToString("F2")
-                + " range=x" + BossSkillRangeMult.ToString("F2"));
-        }
-
-        private static void ScaleAttackIntervals(Component ai, float factor)
-        {
-            System.Reflection.FieldInfo[] fields = ai.GetType().GetFields(
-                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.Public
-                | System.Reflection.BindingFlags.NonPublic);
-            for (int i = 0; i < fields.Length; i++)
-            {
-                System.Reflection.FieldInfo field = fields[i];
-                if (field.FieldType != typeof(float))
-                {
-                    continue;
-                }
-                string name = field.Name.ToLowerInvariant();
-                bool offensive = name.Contains("attack") || name.Contains("atk")
-                    || name.Contains("skill") || name.Contains("cast");
-                bool interval = name.EndsWith("interval", StringComparison.Ordinal)
-                    || name.EndsWith("attackcd", StringComparison.Ordinal)
-                    || name.EndsWith("attacktime", StringComparison.Ordinal)
-                    || name.EndsWith("_attack_time", StringComparison.Ordinal);
-                if (!offensive || !interval)
-                {
-                    continue;
-                }
-                float value = (float)field.GetValue(ai);
-                if (value > 0f)
-                {
-                    field.SetValue(ai, value * factor);
-                }
-            }
         }
 
         /// <summary>沿用原生 soulErosion 初始化，但跳过噩梦难度与 20% 随机判定。</summary>

@@ -295,7 +295,7 @@ namespace LostCastleDebug
             ContractBarrenLevel = Config.Bind("Contracts", "BarrenLevel", 0, "资源枯竭: 金币/装备掉落 -12%/级");
             ContractCooldownLevel = Config.Bind("Contracts", "CooldownLevel", 0, "技力迟滞: 武器技能冷却时间 +15%/级, 最高 75%");
             ContractMedicalLevel = Config.Bind("Contracts", "MedicalLevel", 0, "医疗管制: 正向生命恢复效果 -15%/级, 最高 75%");
-            ContractAggressionLevel = Config.Bind("Contracts", "AggressionLevel", 0, "斗争本能: 敌人攻击间隔 -10%/级, 攻击前后摇 -8%/级, Boss 施法距离 +15%/级");
+            ContractAggressionLevel = Config.Bind("Contracts", "AggressionLevel", 0, "斗争本能: 全体敌人(含Boss)真实攻击计时与间隔 -10%/级, 攻击前后摇 -8%/级, Boss 施法距离 +15%/级");
             ContractNightmareVariantLevel = Config.Bind("Contracts", "NightmareVariantLevel", 0, "噩梦侵蚀: 所有拥有噩梦变体的敌人变为噩梦变体 (0~1)");
             ContractEvolutionLevel = Config.Bind("Contracts", "EvolutionLevel", 0, "上位替代: 生成指定敌人时有 15%/级 概率替换为其上位, 测试期 5 级为 100%");
             ContractSteelEliteLevel = Config.Bind("Contracts.SteelArmor", "EliteLevel", 0, "钢甲: 两种恶灵铠甲必定为精英 (0~1)");
@@ -305,7 +305,7 @@ namespace LostCastleDebug
             ContractSteelAttackLevel = Config.Bind("Contracts.SteelArmor", "AttackLevel", 0, "钢甲: 恶灵铠甲攻击力每级 +30%, 满级 +150% (0~5)");
             ContractSteelReviveLevel = Config.Bind("Contracts.SteelArmor", "ReviveLevel", 0, "钢甲: 恶灵铠甲首次死亡后在原地生成一个同类型新个体 (0~1)");
             ContractSteelToughnessLevel = Config.Bind("Contracts.SteelArmor", "ToughnessLevel", 0, "钢甲: 恶灵铠甲韧性每级 200, 满级 1000 (0~5)");
-            ContractSteelAttackSpeedLevel = Config.Bind("Contracts.SteelArmor", "AttackSpeedLevel", 0, "钢甲: 恶灵铠甲攻击间隔和前后摇每级 -10%, 满级 -50% (0~5)");
+            ContractSteelAttackSpeedLevel = Config.Bind("Contracts.SteelArmor", "AttackSpeedLevel", 0, "钢甲: 恶灵铠甲真实攻击计时、攻击间隔和前后摇每级 -10%, 满级 -50% (0~5)");
             ContractSteelOverflowLevel = Config.Bind("Contracts.SteelArmor", "OverflowLevel", 0, "钢甲: 恶灵铠甲每次释放 8 个环形魔爆, 只伤害玩家与玩家方召唤物; 1~5 级间隔为 6/4.5/3/2/1.5 秒, 每发伤害为攻击的 50%+25%*等级 (0~5)");
             ContractOverlordCooldownLevel = Config.Bind("Contracts.Overlord", "CooldownLevel", 0, "君临: 全部技能冷却每级 -8%, 攻击计时推进 +50%/级 (0~5)");
             ContractOverlordBarrageLevel = Config.Bind("Contracts.Overlord", "BarrageLevel", 0, "君临: 箭雨支数 +6/级, 每波水晶弹 +2/级, 箭雨落点半径 +10%/级 (0~5)");
@@ -2300,7 +2300,7 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#15", Name = "环境：资源枯竭", Effect = lv => "金币 / 装备掉落 " + Pct(-12 * lv), Entry = ContractBarrenLevel, Max = 5 },
                     new ContractDef { Id = "#16", Name = "战术限制：技力迟滞", Effect = lv => "武器技能冷却时间 " + Pct(15 * lv), Entry = ContractCooldownLevel, Max = 5 },
                     new ContractDef { Id = "#17", Name = "战术限制：医疗管制", Effect = lv => "正向生命恢复效果 " + Pct(-15 * lv), Entry = ContractMedicalLevel, Max = 5 },
-                    new ContractDef { Id = "#18", Name = "协同：斗争本能", Effect = lv => "攻击间隔 " + Pct(-10 * lv) + " · 前后摇 " + Pct(-8 * lv) + " · Boss 施法距离 " + Pct(15 * lv), Entry = ContractAggressionLevel, Max = 5 },
+                    new ContractDef { Id = "#18", Name = "协同：斗争本能", Effect = lv => "全体真实攻击计时/间隔 " + Pct(-10 * lv) + " · 前后摇 " + Pct(-8 * lv) + " · Boss 施法距离 " + Pct(15 * lv), Entry = ContractAggressionLevel, Max = 5 },
                     new ContractDef { Id = "#19", Name = "源石环境：噩梦侵蚀", Effect = lv => lv > 0 ? "所有可用敌人强制变为噩梦变体" : "未启用 · 开启后全部适用敌人转化", Entry = ContractNightmareVariantLevel, Max = 1 },
                     new ContractDef { Id = "#20", Name = "进化：上位替代", Effect = lv => "指定敌人生成时 " + Pct(lv >= 5 ? 100 : 15 * lv) + " 概率替换为其上位", Entry = ContractEvolutionLevel, Max = 5 },
                     new ContractDef { Id = "#21", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：精锐敕令", Effect = lv => lv > 0 ? "两种恶灵铠甲必定为精英" : "未启用", Entry = ContractSteelEliteLevel, Max = 1 },
@@ -2310,7 +2310,7 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#25", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：破军锋刃", Effect = lv => lv > 0 ? "恶灵铠甲攻击力 " + Pct(30 * lv) + "（每级 +30%）" : "未启用", Entry = ContractSteelAttackLevel, Max = 5 },
                     new ContractDef { Id = "#26", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：不屈苏生", Effect = lv => lv > 0 ? "恶灵铠甲首次死亡后原地补生 1 次，补生体不再复活" : "未启用", Entry = ContractSteelReviveLevel, Max = 1 },
                     new ContractDef { Id = "#27", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：千钧韧性", Effect = lv => lv > 0 ? "恶灵铠甲基础与当前韧性提升至 " + (200 * lv) : "未启用", Entry = ContractSteelToughnessLevel, Max = 5 },
-                    new ContractDef { Id = "#28", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：迅捷攻势", Effect = lv => lv > 0 ? "攻击/技能间隔与前后摇 -" + (10 * lv) + "%（动作速度 x" + (1f / (1f - 0.1f * lv)).ToString("0.##") + "）" : "未启用", Entry = ContractSteelAttackSpeedLevel, Max = 5 },
+                    new ContractDef { Id = "#28", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：迅捷攻势", Effect = lv => lv > 0 ? "真实攻击计时、攻击/技能间隔与前后摇 -" + (10 * lv) + "%（动作速度 x" + (1f / (1f - 0.1f * lv)).ToString("0.##") + "）" : "未启用", Entry = ContractSteelAttackSpeedLevel, Max = 5 },
                     new ContractDef { Id = "#29", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：疾风骤雨", Effect = lv => lv > 0 ? "全部技能冷却 " + Pct(-8 * lv) + " · 攻击计时推进 " + Pct(50 * lv) : "未启用", Entry = ContractOverlordCooldownLevel, Max = 5 },
                     new ContractDef { Id = "#30", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：万箭齐发", Effect = lv => lv > 0 ? "箭雨 " + (30 + 6 * lv) + " 支 · 每波水晶弹 " + (8 + 2 * lv) + " 发 · 落点半径 " + Pct(10 * lv) : "未启用", Entry = ContractOverlordBarrageLevel, Max = 5 },
                     new ContractDef { Id = "#31", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：烈焰扩散", Effect = lv => lv > 0 ? "二阶段贴身爆炸间隔 " + Pct(-12 * lv) + " · 落点偏移 " + Pct(12 * lv) : "未启用", Entry = ContractOverlordBlastLevel, Max = 5 },

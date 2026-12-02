@@ -325,15 +325,15 @@ namespace LostCastleDebug
 
 
 
-    /// <summary>斗争本能：在普通敌人 AI 初始化完成后缩短攻击与技能间隔。</summary>
+    /// <summary>钢甲专属动作速度在原生 AI 初始化完成后叠加。</summary>
     [HarmonyPatch(typeof(MonsterAI), "Start")]
     internal static class LunaticAggressionPatch
     {
         private static void Postfix(MonsterAI __instance)
         {
             LunaticMode.OnUpperReplacementSpawn(__instance);
-            if (LunaticMode.Enabled && (LunaticMode.AggressionLevel > 0
-                || (LunaticMode.SteelAttackSpeedLevel > 0 && LunaticMode.IsDemonArmor(__instance))))
+            if (LunaticMode.Enabled && LunaticMode.SteelAttackSpeedLevel > 0
+                && LunaticMode.IsDemonArmor(__instance))
             {
                 __instance.StartCoroutine(LunaticMode.ApplyAggressionNextFrame(__instance));
             }
@@ -345,16 +345,119 @@ namespace LostCastleDebug
         }
     }
 
-    /// <summary>斗争本能：缩减各 Boss 的原生攻击/技能冷却字段。</summary>
-    [HarmonyPatch(typeof(BossAI), "Start")]
-    internal static class LunaticBossAggressionPatch
+    /// <summary>斗争本能：普通敌人与 Boss 的所有攻击类真实计时统一额外推进。</summary>
+    [HarmonyPatch]
+    internal static class LunaticEnemyAttackTimerPatch
     {
-        private static void Postfix(BossAI __instance)
+        private static readonly Dictionary<Type, FieldInfo[]> timerFields = new Dictionary<Type, FieldInfo[]>();
+        private static readonly HashSet<int> boostedThisFrame = new HashSet<int>();
+        private static readonly HashSet<Type> loggedTypes = new HashSet<Type>();
+        private static int boostFrame = -1;
+
+        private static IEnumerable<MethodBase> TargetMethods()
         {
-            if (LunaticMode.Enabled && LunaticMode.AggressionLevel > 0)
+            Type[] types = typeof(MonsterAI).Assembly.GetTypes();
+            for (int i = 0; i < types.Length; i++)
             {
-                __instance.StartCoroutine(LunaticMode.ApplyBossAggressionNextFrame(__instance));
+                Type type = types[i];
+                if (!typeof(MonsterAI).IsAssignableFrom(type) && !typeof(BossAI).IsAssignableFrom(type))
+                {
+                    continue;
+                }
+                MethodInfo method = type.GetMethod("Update",
+                    BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly,
+                    null, Type.EmptyTypes, null);
+                if (method != null && !method.IsAbstract)
+                {
+                    yield return method;
+                }
             }
+        }
+
+        private static void Postfix(object __instance)
+        {
+            Component component = __instance as Component;
+            if (component == null || !LunaticMode.Enabled || !Photon.Pun.PhotonNetwork.IsMasterClient)
+            {
+                return;
+            }
+            float boost = 1f / LunaticMode.ActionIntervalMult(component) - 1f;
+            if (boost <= 0f)
+            {
+                return;
+            }
+            if (boostFrame != Time.frameCount)
+            {
+                boostFrame = Time.frameCount;
+                boostedThisFrame.Clear();
+            }
+            if (!boostedThisFrame.Add(component.GetInstanceID()))
+            {
+                return;
+            }
+            Type type = component.GetType();
+            FieldInfo[] fields = GetTimerFields(type);
+            float delta = Time.deltaTime * boost;
+            for (int i = 0; i < fields.Length; i++)
+            {
+                float value = (float)fields[i].GetValue(component);
+                if (value > 0f)
+                {
+                    fields[i].SetValue(component, value - delta);
+                }
+            }
+            if (fields.Length > 0 && loggedTypes.Add(type))
+            {
+                SingleLog.Log.LogInfo("[LUNATIC] aggression timers " + type.Name
+                    + " fields=" + fields.Length + " tick=x" + (1f + boost).ToString("F2"));
+            }
+        }
+
+        private static FieldInfo[] GetTimerFields(Type type)
+        {
+            FieldInfo[] cached;
+            if (timerFields.TryGetValue(type, out cached))
+            {
+                return cached;
+            }
+            List<FieldInfo> fields = new List<FieldInfo>();
+            Type current = type;
+            while (current != null)
+            {
+                FieldInfo[] declared = current.GetFields(BindingFlags.Instance | BindingFlags.Public
+                    | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+                for (int i = 0; i < declared.Length; i++)
+                {
+                    FieldInfo field = declared[i];
+                    if (field.FieldType == typeof(float) && !field.IsInitOnly && IsAttackTimer(field.Name))
+                    {
+                        fields.Add(field);
+                    }
+                }
+                if (current == typeof(MonsterAI) || current == typeof(BossAI))
+                {
+                    break;
+                }
+                current = current.BaseType;
+            }
+            cached = fields.ToArray();
+            timerFields[type] = cached;
+            return cached;
+        }
+
+        private static bool IsAttackTimer(string fieldName)
+        {
+            string name = fieldName.ToLowerInvariant();
+            if (!name.EndsWith("timer", StringComparison.Ordinal)
+                || name.Contains("target") || name.Contains("move") || name.Contains("rest")
+                || name.Contains("hard") || name.Contains("stun") || name.Contains("born")
+                || name.Contains("die") || name.Contains("phase") || name.Contains("invincible"))
+            {
+                return false;
+            }
+            return name.Contains("attack") || name.Contains("atk") || name.Contains("skill")
+                || name.Contains("cast") || name.Contains("reaphook") || name.Contains("shoot")
+                || name.Contains("throw") || name.Contains("fire");
         }
     }
 
