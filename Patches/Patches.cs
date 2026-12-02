@@ -55,6 +55,94 @@ namespace LostCastleDebug
 
 
 
+    internal static class PlayerGodMode
+    {
+        internal static bool EnabledFor(Creature creature)
+        {
+            if (!(creature is HeroBase) || DebugPlugin.GodModeEnabled == null
+                || !DebugPlugin.GodModeEnabled.Value)
+            {
+                return false;
+            }
+            var pi = creature.propertiesInspector;
+            if (pi != null && pi.CurrentHp < pi.maxHp)
+            {
+                pi.CurrentHp = pi.maxHp;
+            }
+            return true;
+        }
+    }
+
+    /// <summary>真正的玩家免伤：覆盖 HeroBase 的受击覆写与原生 debuff 伤害。</summary>
+    [HarmonyPatch]
+    internal static class PlayerGodModeDamagePatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(HeroBase), "BeAttacked",
+                new Type[] { typeof(AttackInfo), typeof(float), typeof(bool) });
+            yield return AccessTools.Method(typeof(Creature), "BeAttackedByDebuff",
+                new Type[] { typeof(int), typeof(Debuff.DebuffType), typeof(Transform) });
+        }
+
+        [HarmonyPriority(Priority.First)]
+        private static bool Prefix(Creature __instance, ref int __result)
+        {
+            if (!PlayerGodMode.EnabledFor(__instance))
+            {
+                return true;
+            }
+            __result = 0;
+            return false;
+        }
+    }
+
+    /// <summary>拦截绕过 BeAttacked 的直接伤害、受击动画与墙面伤害入口。</summary>
+    [HarmonyPatch]
+    internal static class PlayerGodModeDirectDamagePatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(Creature), "DamageCalculate", new Type[] { typeof(int) });
+            yield return AccessTools.Method(typeof(Creature), "DamageCalculate",
+                new Type[] { typeof(int), typeof(int), typeof(bool), typeof(Vector3) });
+            yield return AccessTools.Method(typeof(Creature), "DamageCalculateByDebuff",
+                new Type[] { typeof(int), typeof(AttackInfo) });
+            yield return AccessTools.Method(typeof(Creature), "BeAttackedLie",
+                new Type[] { typeof(AttackInfo), typeof(float) });
+            yield return AccessTools.Method(typeof(Creature), "BeAttackedByWall",
+                new Type[] { typeof(int), typeof(Vector3) });
+            yield return AccessTools.Method(typeof(Creature), "RpcBeAttacked", new Type[] { typeof(string) });
+            yield return AccessTools.Method(typeof(HeroBase), "BeAttacked", Type.EmptyTypes);
+        }
+
+        [HarmonyPriority(Priority.First)]
+        private static bool Prefix(Creature __instance)
+        {
+            return !PlayerGodMode.EnabledFor(__instance);
+        }
+    }
+
+    /// <summary>无敌期间不进入玩家死亡、倒地死亡或网络死亡流程。</summary>
+    [HarmonyPatch]
+    internal static class PlayerGodModeDeathPatch
+    {
+        private static IEnumerable<MethodBase> TargetMethods()
+        {
+            yield return AccessTools.Method(typeof(HeroBase), "die", Type.EmptyTypes);
+            yield return AccessTools.Method(typeof(Hero), "die", Type.EmptyTypes);
+            yield return AccessTools.Method(typeof(HeroBase), "DieOnGround", Type.EmptyTypes);
+            yield return AccessTools.Method(typeof(HeroBase), "RpcBeAttackDie");
+        }
+
+        [HarmonyPriority(Priority.First)]
+        private static bool Prefix(Creature __instance)
+        {
+            return !PlayerGodMode.EnabledFor(__instance);
+        }
+    }
+
+
     [HarmonyPatch(typeof(ActionInfo), "UsedSkill")]
     [HarmonyPatch(typeof(ActionInfo), "UsedSkill")]
     internal static class NoSkillCdPatch

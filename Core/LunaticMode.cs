@@ -183,6 +183,10 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractSteelAttackSpeedLevel); }
         }
+        internal static int SteelOverflowLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractSteelOverflowLevel); }
+        }
         internal static int OverlordCooldownLevel
         {
             get { return ClampLevel(DebugPlugin.ContractOverlordCooldownLevel); }
@@ -278,7 +282,7 @@ namespace LostCastleDebug
                     + AggressionLevel + NightmareVariantLevel + EvolutionLevel
                     + SteelEliteLevel + SteelReinforcementLevel + SteelHpLevel + SteelSpeedLevel
                     + SteelAttackLevel + SteelReviveLevel + SteelToughnessLevel + SteelAttackSpeedLevel
-                    + OverlordCooldownLevel + OverlordBarrageLevel + OverlordBlastLevel
+                    + SteelOverflowLevel + OverlordCooldownLevel + OverlordBarrageLevel + OverlordBlastLevel
                     + OverlordPursuitLevel + OverlordHardnessLevel
                     + OverlordHpLevel + OverlordAttackLevel + OverlordSpeedLevel
                     + OverlordAttackSpeedLevel + OverlordPierceLevel + OverlordNoFallLevel
@@ -288,7 +292,7 @@ namespace LostCastleDebug
                     + NecromancerAttackLevel + NecromancerSpeedLevel + NecromancerAttackSpeedLevel;
             }
         }
-        internal const int MaxRisk = 211;
+        internal const int MaxRisk = 216;
 
         /// <summary>按总风险折算合约评级；SSS 始终只在达到当前风险上限时出现。</summary>
         internal static string RiskRating
@@ -1306,7 +1310,7 @@ namespace LostCastleDebug
                 yield break;
             }
             float steelIntervalFactor = steelHaste ? 1f - 0.1f * SteelAttackSpeedLevel : 1f;
-            float factor = FinalEnemyAttackIntervalMult * steelIntervalFactor;
+            float factor = ActionIntervalMult(ai);
             Traverse traverse = Traverse.Create(ai);
             ai.attack_rate *= factor;
             float skillRate = traverse.Field("skill_rate").GetValue<float>();
@@ -1327,6 +1331,17 @@ namespace LostCastleDebug
                 SingleLog.Log.LogInfo("[LUNATIC] steel attack haste " + ai.name
                     + " interval=x" + factor.ToString("F2") + " anim=x" + animationFactor.ToString("F2"));
             }
+        }
+
+        /// <summary>普通敌人的真实攻击/歇息计时倍率；钢甲攻速可独立于斗争本能生效。</summary>
+        internal static float ActionIntervalMult(Component ai)
+        {
+            float factor = AggressionLevel > 0 ? FinalEnemyAttackIntervalMult : 1f;
+            if (IsDemonArmor(ai) && SteelAttackSpeedLevel > 0)
+            {
+                factor *= Mathf.Max(0.1f, 1f - 0.1f * SteelAttackSpeedLevel);
+            }
+            return factor;
         }
 
         internal static IEnumerator ApplyBossAggressionNextFrame(BossAI ai)

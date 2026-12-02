@@ -117,6 +117,7 @@ namespace LostCastleDebug
         internal static ConfigEntry<int> ContractSteelReviveLevel;
         internal static ConfigEntry<int> ContractSteelToughnessLevel;
         internal static ConfigEntry<int> ContractSteelAttackSpeedLevel;
+        internal static ConfigEntry<int> ContractSteelOverflowLevel;
         internal static ConfigEntry<int> ContractOverlordCooldownLevel;
         internal static ConfigEntry<int> ContractOverlordBarrageLevel;
         internal static ConfigEntry<int> ContractOverlordBlastLevel;
@@ -305,6 +306,7 @@ namespace LostCastleDebug
             ContractSteelReviveLevel = Config.Bind("Contracts.SteelArmor", "ReviveLevel", 0, "钢甲: 恶灵铠甲首次死亡后在原地生成一个同类型新个体 (0~1)");
             ContractSteelToughnessLevel = Config.Bind("Contracts.SteelArmor", "ToughnessLevel", 0, "钢甲: 恶灵铠甲韧性每级 200, 满级 1000 (0~5)");
             ContractSteelAttackSpeedLevel = Config.Bind("Contracts.SteelArmor", "AttackSpeedLevel", 0, "钢甲: 恶灵铠甲攻击间隔和前后摇每级 -10%, 满级 -50% (0~5)");
+            ContractSteelOverflowLevel = Config.Bind("Contracts.SteelArmor", "OverflowLevel", 0, "钢甲: 恶灵铠甲每次释放 8 个环形魔爆, 只伤害玩家与玩家方召唤物; 1~5 级间隔为 6/4.5/3/2/1.5 秒, 每发伤害为攻击的 50%+25%*等级 (0~5)");
             ContractOverlordCooldownLevel = Config.Bind("Contracts.Overlord", "CooldownLevel", 0, "君临: 全部技能冷却每级 -8%, 攻击计时推进 +50%/级 (0~5)");
             ContractOverlordBarrageLevel = Config.Bind("Contracts.Overlord", "BarrageLevel", 0, "君临: 箭雨支数 +6/级, 每波水晶弹 +2/级, 箭雨落点半径 +10%/级 (0~5)");
             ContractOverlordBlastLevel = Config.Bind("Contracts.Overlord", "BlastLevel", 0, "君临: 二阶段贴身爆炸间隔 -12%/级, 落点偏移 +12%/级 (0~5)");
@@ -317,12 +319,12 @@ namespace LostCastleDebug
             ContractOverlordPierceLevel = Config.Bind("Contracts.Overlord", "PierceLevel", 0, "君临: 弓箭状态下射出的箭全部变为穿刺箭 (0~1)");
             ContractOverlordNoFallLevel = Config.Bind("Contracts.Overlord", "NoFallLevel", 0, "君临: 堕落的宝藏猎人不会因受击倒地 (0~1)");
             ContractOverlordPhaseGuardLevel = Config.Bind("Contracts.Overlord", "PhaseGuardLevel", 0, "君临: 二阶段开始时获得 15 秒无敌 (0~1)");
-            ContractNecromancerCooldownLevel = Config.Bind("Contracts.Necromancer", "CooldownLevel", 0, "死灵: 重击/投镰/追咬冷却每级 -8%, 攻击计时推进 +50%/级 (0~5)");
+            ContractNecromancerCooldownLevel = Config.Bind("Contracts.Necromancer", "CooldownLevel", 0, "死灵: 重击/投镰/追咬冷却每级 -12%, 攻击计时推进 +200%/级 (0~5)");
             ContractNecromancerSoulScytheLevel = Config.Bind("Contracts.Necromancer", "SoulScytheLevel", 0, "死灵: 魂镰回旋次数 +1/级, 飞行速度与距离 +10%/级 (0~5)");
             ContractNecromancerScytheArrayLevel = Config.Bind("Contracts.Necromancer", "ScytheArrayLevel", 0, "死灵: 每次投镰总数量 +1/级, 原生 2 把 (0~5)");
             ContractNecromancerPursuitLevel = Config.Bind("Contracts.Necromancer", "PursuitLevel", 0, "死灵: 重击/投镰/追咬索敌与出手距离 +15%/级 (0~5)");
             ContractNecromancerOffHandLevel = Config.Bind("Contracts.Necromancer", "OffHandLevel", 0, "死灵: 魂侍移速 +20%/级, 歇息概率 -10 个百分点/级, 攻击距离与突进速度 +15%/级 (0~5)");
-            ContractNecromancerHpLevel = Config.Bind("Contracts.Necromancer", "HpLevel", 0, "死灵: 隐藏关亡灵之主两阶段生命值 +40%/级 (0~5)");
+            ContractNecromancerHpLevel = Config.Bind("Contracts.Necromancer", "HpLevel", 0, "死灵: 隐藏关亡灵之主两阶段生命值 +100%/级 (0~5)");
             ContractNecromancerAttackLevel = Config.Bind("Contracts.Necromancer", "AttackLevel", 0, "死灵: 隐藏关亡灵之主两阶段攻击力 +30%/级 (0~5)");
             ContractNecromancerSpeedLevel = Config.Bind("Contracts.Necromancer", "SpeedLevel", 0, "死灵: 隐藏关亡灵之主两阶段移动速度 +20%/级 (0~5)");
             ContractNecromancerAttackSpeedLevel = Config.Bind("Contracts.Necromancer", "AttackSpeedLevel", 0, "死灵: 隐藏关亡灵之主两阶段动作速度 +5%/级 (0~5)");
@@ -333,7 +335,7 @@ namespace LostCastleDebug
             BossExitOffsetX = Config.Bind("Cheats", "BossExitOffsetX", 18f,
                 "Boss 强制出口相对位置偏移 X");
             GodModeEnabled = Config.Bind("Cheats", "GodMode", false,
-                "无敌模式 (强制满血)");
+                "无敌模式 (免疫伤害与死亡, 并保持满血)");
             AutoHealEnabled = Config.Bind("Cheats", "AutoHeal", false,
                 "自动回血 (每 0.5s 回满)");
             AutoPickupEnabled = Config.Bind("Cheats", "AutoPickup", false,
@@ -554,6 +556,7 @@ namespace LostCastleDebug
 
             // 炼狱模式: 每秒结算合约效果
             LunaticMode.Tick();
+            SteelOverflow.Tick();
 
             // 无敌: 每 0.2s 拉满血 (节流)
             if (GodModeEnabled != null && GodModeEnabled.Value && Time.unscaledTime >= godModeNextCheck)
@@ -2320,15 +2323,16 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#38", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：穿云利箭", Effect = lv => lv > 0 ? "弓箭状态下射出的箭全部变为穿刺箭，命中后继续飞行" : "未启用", Entry = ContractOverlordPierceLevel, Max = 1 },
                     new ContractDef { Id = "#39", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：不倒之躯", Effect = lv => lv > 0 ? "堕落的宝藏猎人不会因受击倒地" : "未启用", Entry = ContractOverlordNoFallLevel, Max = 1 },
                     new ContractDef { Id = "#40", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：君威庇护", Effect = lv => lv > 0 ? "二阶段开始时获得 15 秒无敌" : "未启用", Entry = ContractOverlordPhaseGuardLevel, Max = 1 },
-                    new ContractDef { Id = "#41", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：亡者狂热", Effect = lv => lv > 0 ? "重击/投镰/追咬冷却 " + Pct(-8 * lv) + " · 攻击计时推进 " + Pct(50 * lv) : "未启用", Entry = ContractNecromancerCooldownLevel, Max = 5 },
+                    new ContractDef { Id = "#41", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：亡者狂热", Effect = lv => lv > 0 ? "重击/投镰/追咬冷却 " + Pct(-12 * lv) + " · 攻击计时推进 " + Pct(200 * lv) : "未启用", Entry = ContractNecromancerCooldownLevel, Max = 5 },
                     new ContractDef { Id = "#42", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：魂镰轮回", Effect = lv => lv > 0 ? "魂镰回旋次数 +" + lv + " · 飞行速度与距离 " + Pct(10 * lv) : "未启用", Entry = ContractNecromancerSoulScytheLevel, Max = 5 },
                     new ContractDef { Id = "#43", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：万魂镰阵", Effect = lv => lv > 0 ? "每次投镰 " + (2 + lv) + " 把魂镰（原生 2 把）" : "未启用", Entry = ContractNecromancerScytheArrayLevel, Max = 5 },
                     new ContractDef { Id = "#44", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：索命追魂", Effect = lv => lv > 0 ? "重击/投镰/追咬索敌与出手距离 " + Pct(15 * lv) : "未启用", Entry = ContractNecromancerPursuitLevel, Max = 5 },
                     new ContractDef { Id = "#45", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：游魂杀阵", Effect = lv => lv > 0 ? "魂侍移速 " + Pct(20 * lv) + " · 歇息概率 -" + (10 * lv) + " 个百分点 · 攻击距离/突进速度 " + Pct(15 * lv) : "未启用", Entry = ContractNecromancerOffHandLevel, Max = 5 },
-                    new ContractDef { Id = "#46", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：不灭魂躯", Effect = lv => lv > 0 ? "两阶段生命值 " + Pct(40 * lv) : "未启用", Entry = ContractNecromancerHpLevel, Max = 5 },
+                    new ContractDef { Id = "#46", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：不灭魂躯", Effect = lv => lv > 0 ? "两阶段生命值 " + Pct(100 * lv) : "未启用", Entry = ContractNecromancerHpLevel, Max = 5 },
                     new ContractDef { Id = "#47", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：噬魂魔刃", Effect = lv => lv > 0 ? "两阶段攻击力 " + Pct(30 * lv) : "未启用", Entry = ContractNecromancerAttackLevel, Max = 5 },
                     new ContractDef { Id = "#48", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：幽魂疾行", Effect = lv => lv > 0 ? "两阶段移动速度 " + Pct(20 * lv) : "未启用", Entry = ContractNecromancerSpeedLevel, Max = 5 },
                     new ContractDef { Id = "#49", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：怨魂连击", Effect = lv => lv > 0 ? "两阶段动作速度 " + Pct(5 * lv) : "未启用", Entry = ContractNecromancerAttackSpeedLevel, Max = 5 },
+                    new ContractDef { Id = "#50", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：恶灵溢出", Effect = lv => lv > 0 ? "每 " + SteelOverflow.IntervalForLevel(lv).ToString("0.#") + " 秒释放 8 个环形魔爆 · 每发造成自身攻击 " + Pct(50 + 25 * lv) + " · 只伤害玩家与玩家方召唤物" : "未启用", Entry = ContractSteelOverflowLevel, Max = 5 },
                 };
                 for (int i = 0; i < contractDefs.Length; i++)
                 {
@@ -2391,6 +2395,8 @@ namespace LostCastleDebug
                 case "#48":
                 case "#49":
                     return "死灵";
+                case "#50":
+                    return "钢甲";
                 default:
                     return "恶敌";
             }
@@ -3224,7 +3230,7 @@ namespace LostCastleDebug
         private void DrawCheatsContent()
         {
             GUILayout.Label("—— 功能开关（点击立即生效并写入配置文件） ——", labelStyle);
-            GodModeEnabled.Value = GUILayout.Toggle(GodModeEnabled.Value, "  无敌模式（强制满血）", tabStyle);
+            GodModeEnabled.Value = GUILayout.Toggle(GodModeEnabled.Value, "  无敌模式（免疫伤害与死亡，并保持满血）", tabStyle);
             AutoHealEnabled.Value = GUILayout.Toggle(AutoHealEnabled.Value, "  自动回血（每 0.5s 回满）", tabStyle);
             AutoPickupEnabled.Value = GUILayout.Toggle(AutoPickupEnabled.Value, "  自动拾取（6 米，不拾武器/防具，消耗品满额停止）", tabStyle);
             RepeatPassivePickupEnabled.Value = GUILayout.Toggle(RepeatPassivePickupEnabled.Value, "  被动道具重复拾取与叠加", tabStyle);

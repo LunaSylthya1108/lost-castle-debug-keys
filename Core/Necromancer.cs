@@ -57,11 +57,11 @@ namespace LostCastleDebug
 
         internal static float CooldownMult
         {
-            get { return 1f - 0.08f * CooldownLevel; }
+            get { return 1f - 0.12f * CooldownLevel; }
         }
         internal static float TickBoost
         {
-            get { return 0.5f * CooldownLevel; }
+            get { return 2f * CooldownLevel; }
         }
 
         /// <summary>P1：重击与投镰冷却，以及隐藏关 Boss 基础四维。</summary>
@@ -109,7 +109,7 @@ namespace LostCastleDebug
             }
             if (HpLevel > 0)
             {
-                int hp = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * (1f + 0.4f * HpLevel)));
+                int hp = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * (1f + 1.0f * HpLevel)));
                 pi.maxHp = hp;
                 pi.CurrentHp = hp;
             }

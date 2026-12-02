@@ -262,6 +262,33 @@ namespace LostCastleDebug
 
 
 
+    /// <summary>解除原生 MoveSpeed 对怪物的 1.4 倍封顶，让玩家实际移动速度吃到完整倍率。</summary>
+    [HarmonyPatch(typeof(Creature), "get_MoveSpeed")]
+    internal static class LunaticMonsterMoveSpeedCapPatch
+    {
+        private static void Postfix(Creature __instance, ref float __result)
+        {
+            if (!LunaticMode.Enabled || !(__instance is Monster) || __instance.moveSpeed_factor <= 1.4f)
+            {
+                return;
+            }
+            __result = __result / 1.4f * __instance.moveSpeed_factor;
+        }
+    }
+
+    /// <summary>攻击后的 beginRest 是真实逻辑后摇，必须与冷却和动画一起缩短。</summary>
+    [HarmonyPatch(typeof(MonsterAI), "beginRest")]
+    internal static class LunaticMonsterRestPatch
+    {
+        private static void Prefix(MonsterAI __instance, ref float __0)
+        {
+            if (LunaticMode.Enabled)
+            {
+                __0 *= LunaticMode.ActionIntervalMult(__instance);
+            }
+        }
+    }
+
     /// <summary>上位替代：在原生网络实例化前替换 prefab，保留下位生成位置与场景登记流程。</summary>
     [HarmonyPatch(typeof(PunGameLobbyCtrl), "InstantiateMasterObject")]
     internal static class LunaticUpperReplacementPatch
@@ -305,7 +332,8 @@ namespace LostCastleDebug
         private static void Postfix(MonsterAI __instance)
         {
             LunaticMode.OnUpperReplacementSpawn(__instance);
-            if (LunaticMode.Enabled && LunaticMode.AggressionLevel > 0)
+            if (LunaticMode.Enabled && (LunaticMode.AggressionLevel > 0
+                || (LunaticMode.SteelAttackSpeedLevel > 0 && LunaticMode.IsDemonArmor(__instance))))
             {
                 __instance.StartCoroutine(LunaticMode.ApplyAggressionNextFrame(__instance));
             }
