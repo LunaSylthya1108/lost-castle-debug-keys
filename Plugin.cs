@@ -319,9 +319,9 @@ namespace LostCastleDebug
             ContractOverlordPierceLevel = Config.Bind("Contracts.Overlord", "PierceLevel", 0, "君临: 弓箭状态下射出的箭全部变为穿刺箭 (0~1)");
             ContractOverlordNoFallLevel = Config.Bind("Contracts.Overlord", "NoFallLevel", 0, "君临: 堕落的宝藏猎人不会因受击倒地 (0~1)");
             ContractOverlordPhaseGuardLevel = Config.Bind("Contracts.Overlord", "PhaseGuardLevel", 0, "君临: 二阶段开始时获得 15 秒无敌 (0~1)");
-            ContractNecromancerCooldownLevel = Config.Bind("Contracts.Necromancer", "CooldownLevel", 0, "死灵: 亡灵之主两阶段全部攻击与魂首冷却每级 -12%, 攻击计时推进 +200%/级 (0~5)");
-            ContractNecromancerSoulScytheLevel = Config.Bind("Contracts.Necromancer", "SoulScytheLevel", 0, "死灵: 一阶段每次魔弹门额外 +1 道/级 (0~5)");
-            ContractNecromancerScytheArrayLevel = Config.Bind("Contracts.Necromancer", "ScytheArrayLevel", 0, "死灵: 一阶段每次邪雷额外 +1 道/级 (0~5)");
+            ContractNecromancerCooldownLevel = Config.Bind("Contracts.Necromancer", "CooldownLevel", 0, "死灵: 近战/最终阶段/魂首冷却 -12%, 计时 +200%/级; 一阶段范围技冷却 -6%, 计时 +25%/级 (0~5)");
+            ContractNecromancerSoulScytheLevel = Config.Bind("Contracts.Necromancer", "SoulScytheLevel", 0, "死灵: 一阶段魔弹门总数 2/2/2/3/3 道 (0~5)");
+            ContractNecromancerScytheArrayLevel = Config.Bind("Contracts.Necromancer", "ScytheArrayLevel", 0, "死灵: 一阶段邪雷总数 2/2/2/3/3 道 (0~5)");
             ContractNecromancerPursuitLevel = Config.Bind("Contracts.Necromancer", "PursuitLevel", 0, "死灵: 一阶段施法距离与最终阶段魂首攻击范围 +15%/级 (0~5)");
             ContractNecromancerOffHandLevel = Config.Bind("Contracts.Necromancer", "OffHandLevel", 0, "死灵: 魂首移速 +20%/级, 同时出手上限 +1/级 (0~5)");
             ContractNecromancerHpLevel = Config.Bind("Contracts.Necromancer", "HpLevel", 0, "死灵: 隐藏关亡灵之主两阶段生命值 +100%/级 (0~5)");
@@ -2323,9 +2323,9 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#38", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：穿云利箭", Effect = lv => lv > 0 ? "弓箭状态下射出的箭全部变为穿刺箭，命中后继续飞行" : "未启用", Entry = ContractOverlordPierceLevel, Max = 1 },
                     new ContractDef { Id = "#39", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：不倒之躯", Effect = lv => lv > 0 ? "堕落的宝藏猎人不会因受击倒地" : "未启用", Entry = ContractOverlordNoFallLevel, Max = 1 },
                     new ContractDef { Id = "#40", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：君威庇护", Effect = lv => lv > 0 ? "二阶段开始时获得 15 秒无敌" : "未启用", Entry = ContractOverlordPhaseGuardLevel, Max = 1 },
-                    new ContractDef { Id = "#41", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：亡者狂热", Effect = lv => lv > 0 ? "两阶段全部攻击与魂首冷却 " + Pct(-12 * lv) + " · 攻击计时推进 " + Pct(200 * lv) : "未启用", Entry = ContractNecromancerCooldownLevel, Max = 5 },
-                    new ContractDef { Id = "#42", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：魂门轮回", Effect = lv => lv > 0 ? "每次魔弹门 " + (1 + lv) + " 道（原生 1 道）" : "未启用", Entry = ContractNecromancerSoulScytheLevel, Max = 5 },
-                    new ContractDef { Id = "#43", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：万魂雷狱", Effect = lv => lv > 0 ? "每次邪雷 " + (1 + lv) + " 道（原生 1 道）" : "未启用", Entry = ContractNecromancerScytheArrayLevel, Max = 5 },
+                    new ContractDef { Id = "#41", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：亡者狂热", Effect = lv => lv > 0 ? "近战/最终阶段/魂首冷却 " + Pct(-12 * lv) + " · 计时 " + Pct(200 * lv) + "；一阶段范围技冷却 " + Pct(-6 * lv) + " · 计时 " + Pct(25 * lv) : "未启用", Entry = ContractNecromancerCooldownLevel, Max = 5 },
+                    new ContractDef { Id = "#42", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：魂门轮回", Effect = lv => lv > 0 ? "每次魔弹门 " + Necromancer.AreaAttackTotal(lv) + " 道（原生 1 道）" : "未启用", Entry = ContractNecromancerSoulScytheLevel, Max = 5 },
+                    new ContractDef { Id = "#43", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：万魂雷狱", Effect = lv => lv > 0 ? "每次邪雷 " + Necromancer.AreaAttackTotal(lv) + " 道（原生 1 道）" : "未启用", Entry = ContractNecromancerScytheArrayLevel, Max = 5 },
                     new ContractDef { Id = "#44", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：索命追魂", Effect = lv => lv > 0 ? "一阶段施法距离与魂首攻击范围 " + Pct(15 * lv) : "未启用", Entry = ContractNecromancerPursuitLevel, Max = 5 },
                     new ContractDef { Id = "#45", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：游魂杀阵", Effect = lv => lv > 0 ? "魂首移速 " + Pct(20 * lv) + " · 同时出手上限 +" + lv : "未启用", Entry = ContractNecromancerOffHandLevel, Max = 5 },
                     new ContractDef { Id = "#46", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：不灭魂躯", Effect = lv => lv > 0 ? "两阶段生命值 " + Pct(100 * lv) : "未启用", Entry = ContractNecromancerHpLevel, Max = 5 },

@@ -46,6 +46,13 @@ namespace LostCastleDebug
 
         internal static float CooldownMult { get { return 1f - 0.12f * CooldownLevel; } }
         internal static float TickBoost { get { return 2f * CooldownLevel; } }
+        internal static float AreaCooldownMult { get { return 1f - 0.06f * CooldownLevel; } }
+        internal static float AreaTickBoost { get { return 0.25f * CooldownLevel; } }
+
+        internal static int AreaAttackTotal(int level)
+        {
+            return level > 0 ? 2 + (level - 1) / 3 : 1;
+        }
 
         internal static IEnumerator ApplyPhaseOneNextFrame(AI_Boss_DeathSpirit ai)
         {
@@ -71,9 +78,9 @@ namespace LostCastleDebug
             if (CooldownLevel > 0)
             {
                 ScaleField(ai, "sickle_slash_interval", CooldownMult);
-                ScaleField(ai, "evil_bullet_gate_interval", CooldownMult);
-                ScaleField(ai, "evil_lightning_interval", CooldownMult);
-                ScaleField(ai, "nearby_explosion_interval", CooldownMult);
+                ScaleField(ai, "evil_bullet_gate_interval", AreaCooldownMult);
+                ScaleField(ai, "evil_lightning_interval", AreaCooldownMult);
+                ScaleField(ai, "nearby_explosion_interval", AreaCooldownMult);
             }
             SingleLog.Log.LogInfo("[NECROMANCER] DeathSpirit P1 ready cooldown=" + CooldownLevel
                 + " slash=" + ReadField(ai, "sickle_slash_interval")
@@ -155,18 +162,18 @@ namespace LostCastleDebug
 
         internal static void BoostPhaseOneTimers(AI_Boss_DeathSpirit ai)
         {
-            BoostCountdownTimer(ai, "sickle_slash_timer");
-            BoostCountdownTimer(ai, "evil_bullet_gate_timer");
-            BoostCountdownTimer(ai, "evil_lightning_timer");
-            BoostCountdownTimer(ai, "nearby_explosion_timer");
+            BoostCountdownTimer(ai, "sickle_slash_timer", TickBoost);
+            BoostCountdownTimer(ai, "evil_bullet_gate_timer", AreaTickBoost);
+            BoostCountdownTimer(ai, "evil_lightning_timer", AreaTickBoost);
+            BoostCountdownTimer(ai, "nearby_explosion_timer", AreaTickBoost);
         }
 
         internal static void BoostPhaseTwoTimers(AI_Boss_DeathSpiritFinal_MainBody ai)
         {
-            BoostCountdownTimer(ai, "cast_lightning_timer");
+            BoostCountdownTimer(ai, "cast_lightning_timer", TickBoost);
         }
 
-        private static void BoostCountdownTimer(object ai, string fieldName)
+        private static void BoostCountdownTimer(object ai, string fieldName, float boost)
         {
             if (CooldownLevel <= 0 || ai == null)
             {
@@ -180,9 +187,9 @@ namespace LostCastleDebug
             float timer = (float)field.GetValue(ai);
             if (timer > 0f)
             {
-                field.SetValue(ai, timer - Time.deltaTime * TickBoost);
+                field.SetValue(ai, timer - Time.deltaTime * boost);
             }
-            LogTimer(ai, fieldName, timer);
+            LogTimer(ai, fieldName, timer, boost);
         }
 
         /// <summary>魂首 atk_timer 是向上累计，额外增加才能缩短出手间隔。</summary>
@@ -195,16 +202,16 @@ namespace LostCastleDebug
             FieldInfo field = AccessTools.Field(typeof(AI_Boss_DeathSpiritFinal_Head_Base), "atk_timer");
             float timer = (float)field.GetValue(ai);
             field.SetValue(ai, timer + Time.deltaTime * TickBoost);
-            LogTimer(ai, "atk_timer", timer);
+            LogTimer(ai, "atk_timer", timer, TickBoost);
         }
 
-        private static void LogTimer(object ai, string fieldName, float value)
+        private static void LogTimer(object ai, string fieldName, float value, float boost)
         {
             string key = ((UnityEngine.Object)ai).GetInstanceID() + ":" + fieldName;
             if (timerLogs.Add(key))
             {
                 SingleLog.Log.LogInfo("[NECROMANCER] timer active " + ai.GetType().Name
-                    + "." + fieldName + " value=" + value + " extra=x" + TickBoost);
+                    + "." + fieldName + " value=" + value + " extra=x" + boost);
             }
         }
 
@@ -215,14 +222,15 @@ namespace LostCastleDebug
             {
                 return;
             }
+            int extra = AreaAttackTotal(SoulScytheLevel) - 1;
             spawningExtra = true;
             try
             {
-                for (int i = 0; i < SoulScytheLevel; i++)
+                for (int i = 0; i < extra; i++)
                 {
                     BornEvilGateMethod.Invoke(ai, null);
                 }
-                SingleLog.Log.LogInfo("[NECROMANCER] evil gates extra=" + SoulScytheLevel);
+                SingleLog.Log.LogInfo("[NECROMANCER] evil gates extra=" + extra);
             }
             catch (Exception ex)
             {
@@ -240,14 +248,15 @@ namespace LostCastleDebug
             {
                 return;
             }
+            int extra = AreaAttackTotal(ScytheArrayLevel) - 1;
             spawningExtra = true;
             try
             {
-                for (int i = 0; i < ScytheArrayLevel; i++)
+                for (int i = 0; i < extra; i++)
                 {
                     BornLightningMethod.Invoke(ai, null);
                 }
-                SingleLog.Log.LogInfo("[NECROMANCER] evil lightning extra=" + ScytheArrayLevel);
+                SingleLog.Log.LogInfo("[NECROMANCER] evil lightning extra=" + extra);
             }
             catch (Exception ex)
             {
