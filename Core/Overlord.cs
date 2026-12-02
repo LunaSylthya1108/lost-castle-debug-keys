@@ -28,6 +28,22 @@ namespace LostCastleDebug
         {
             get { return Active(LunaticMode.OverlordHardnessLevel); }
         }
+        internal static int HpLevel
+        {
+            get { return Active(LunaticMode.OverlordHpLevel); }
+        }
+        internal static int AttackLevel
+        {
+            get { return Active(LunaticMode.OverlordAttackLevel); }
+        }
+        internal static int SpeedLevel
+        {
+            get { return Active(LunaticMode.OverlordSpeedLevel); }
+        }
+        internal static int AttackSpeedLevel
+        {
+            get { return Active(LunaticMode.OverlordAttackSpeedLevel); }
+        }
 
         /// <summary>词条只在炼狱模式开启时生效。</summary>
         private static int Active(int level)
@@ -96,10 +112,15 @@ namespace LostCastleDebug
             return HardnessLevel > 0 ? Mathf.Max(1, Mathf.RoundToInt(value * HardValueMult)) : value;
         }
 
-        /// <summary>P1：缩放全部攻击/突进/技能间隔。</summary>
+        /// <summary>P1：缩放全部攻击/突进/技能间隔与基础四维。</summary>
         internal static void ApplyPhaseOne(AI_Boss_EvilHunter ai)
         {
-            if (CooldownLevel <= 0 || ai == null)
+            if (ai == null)
+            {
+                return;
+            }
+            ApplyBaseStats(AccessTools.Field(typeof(AI_Boss_EvilHunter), "monster").GetValue(ai) as Monster);
+            if (CooldownLevel <= 0)
             {
                 return;
             }
@@ -112,13 +133,14 @@ namespace LostCastleDebug
             ScaleField(ai, "cast_skill_interval", m);
         }
 
-        /// <summary>P2：缩放攻击/技能间隔与贴身爆炸间隔。</summary>
+        /// <summary>P2：缩放攻击/技能间隔、贴身爆炸间隔与基础四维。</summary>
         internal static void ApplyPhaseTwo(AI_Boss_EvilHunter_P2 ai)
         {
             if (ai == null)
             {
                 return;
             }
+            ApplyBaseStats(AccessTools.Field(typeof(AI_Boss_EvilHunter_P2), "monster").GetValue(ai) as Monster);
             if (CooldownLevel > 0)
             {
                 float m = CooldownMult;
@@ -131,6 +153,38 @@ namespace LostCastleDebug
             if (BlastLevel > 0)
             {
                 ScaleField(ai, "cast_nearby_explosion_interval", NearbyIntervalMult);
+            }
+        }
+
+        /// <summary>基础四维：生命、攻击、移速、攻速。</summary>
+        private static void ApplyBaseStats(Monster monster)
+        {
+            if (monster == null)
+            {
+                return;
+            }
+            Teran.Creature.PropertiesInspector pi = monster.propertiesInspector;
+            if (pi == null)
+            {
+                return;
+            }
+            if (HpLevel > 0)
+            {
+                int hp = Mathf.Max(1, Mathf.RoundToInt(pi.maxHp * (1f + 0.4f * HpLevel)));
+                pi.maxHp = hp;
+                pi.CurrentHp = hp;
+            }
+            if (AttackLevel > 0)
+            {
+                pi.attack = Mathf.Max(1, Mathf.RoundToInt(pi.attack * (1f + 0.3f * AttackLevel)));
+            }
+            if (SpeedLevel > 0)
+            {
+                monster.moveSpeed_factor *= (1f + 0.2f * SpeedLevel);
+            }
+            if (AttackSpeedLevel > 0)
+            {
+                monster.multiplyAnimSpeedFactor(1f + 0.1f * AttackSpeedLevel);
             }
         }
 
