@@ -219,6 +219,18 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractOverlordAttackSpeedLevel); }
         }
+        internal static int OverlordPierceLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractOverlordPierceLevel, 1); }
+        }
+        internal static int OverlordNoFallLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractOverlordNoFallLevel, 1); }
+        }
+        internal static int OverlordPhaseGuardLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractOverlordPhaseGuardLevel, 1); }
+        }
         internal static int RiskPoints
         {
             get
@@ -233,10 +245,11 @@ namespace LostCastleDebug
                     + OverlordCooldownLevel + OverlordBarrageLevel + OverlordBlastLevel
                     + OverlordPursuitLevel + OverlordHardnessLevel
                     + OverlordHpLevel + OverlordAttackLevel + OverlordSpeedLevel
-                    + OverlordAttackSpeedLevel;
+                    + OverlordAttackSpeedLevel + OverlordPierceLevel + OverlordNoFallLevel
+                    + OverlordPhaseGuardLevel;
             }
         }
-        internal const int MaxRisk = 163;
+        internal const int MaxRisk = 166;
 
         /// <summary>按总风险折算合约评级；SSS 始终只在达到当前风险上限时出现。</summary>
         internal static string RiskRating

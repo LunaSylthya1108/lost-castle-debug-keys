@@ -44,6 +44,18 @@ namespace LostCastleDebug
         {
             get { return Active(LunaticMode.OverlordAttackSpeedLevel); }
         }
+        internal static int PierceLevel
+        {
+            get { return Active(LunaticMode.OverlordPierceLevel); }
+        }
+        internal static int NoFallLevel
+        {
+            get { return Active(LunaticMode.OverlordNoFallLevel); }
+        }
+        internal static int PhaseGuardLevel
+        {
+            get { return Active(LunaticMode.OverlordPhaseGuardLevel); }
+        }
 
         /// <summary>词条只在炼狱模式开启时生效。</summary>
         private static int Active(int level)
@@ -154,6 +166,11 @@ namespace LostCastleDebug
             {
                 ScaleField(ai, "cast_nearby_explosion_interval", NearbyIntervalMult);
             }
+            if (PhaseGuardLevel > 0)
+            {
+                Monster monster = AccessTools.Field(typeof(AI_Boss_EvilHunter_P2), "monster").GetValue(ai) as Monster;
+                MarkInvincible(monster);
+            }
         }
 
         /// <summary>基础四维：生命、攻击、移速、攻速。</summary>
@@ -186,6 +203,65 @@ namespace LostCastleDebug
             {
                 monster.multiplyAnimSpeedFactor(1f + 0.05f * AttackSpeedLevel);
             }
+            if (NoFallLevel > 0)
+            {
+                monster.m_isCanFellDown = false;
+            }
+        }
+
+        private static readonly System.Collections.Generic.Dictionary<int, float> invincibleUntil =
+            new System.Collections.Generic.Dictionary<int, float>();
+
+        /// <summary>二阶段开场无敌 15 秒。</summary>
+        private static void MarkInvincible(Monster monster)
+        {
+            if (monster == null)
+            {
+                return;
+            }
+            invincibleUntil[monster.GetInstanceID()] = Time.time + 15f;
+            SingleLog.Log.LogInfo("[OVERLORD] phase 2 invincible 15s");
+        }
+
+        /// <summary>受击拦截：二阶段开场 15 秒内免疫伤害。</summary>
+        internal static bool IsInvincible(Creature creature)
+        {
+            if (PhaseGuardLevel <= 0 || creature == null)
+            {
+                return false;
+            }
+            int id = creature.GetInstanceID();
+            float until;
+            if (!invincibleUntil.TryGetValue(id, out until))
+            {
+                return false;
+            }
+            if (Time.time >= until)
+            {
+                invincibleUntil.Remove(id);
+                return false;
+            }
+            return true;
+        }
+
+        /// <summary>弓箭手的箭是否按穿刺处理。</summary>
+        internal static bool ArrowPierces(FlyingObj arrow)
+        {
+            if (PierceLevel <= 0 || arrow == null)
+            {
+                return false;
+            }
+            Transform owner = arrow.damageSourceInfo.owner;
+            if (owner == null)
+            {
+                FieldInfo ownerField = AccessTools.Field(typeof(FlyingObj), "owner");
+                GameObject go = ownerField != null ? ownerField.GetValue(arrow) as GameObject : null;
+                if (go != null)
+                {
+                    owner = go.transform;
+                }
+            }
+            return owner != null && owner.GetComponentInParent<AI_Boss_EvilHunter>() != null;
         }
 
         /// <summary>攻击计时额外推进倍率：每级 +50%，满级 3 倍。</summary>

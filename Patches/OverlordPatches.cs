@@ -279,6 +279,36 @@ namespace LostCastleDebug
         }
     }
 
+    /// <summary>君临：弓箭手射出的箭全部按穿刺箭处理，命中后继续飞行。</summary>
+    [HarmonyPatch(typeof(Anim_NormalArrow), "attackCollided")]
+    internal static class OverlordPiercingArrowPatch
+    {
+        private static bool Prefix(Anim_NormalArrow __instance)
+        {
+            return !Overlord.ArrowPierces(__instance);
+        }
+    }
+
+    /// <summary>君临：落箭同样按穿刺处理。</summary>
+    [HarmonyPatch(typeof(Anim_FallDownArrow), "attackCollided")]
+    internal static class OverlordPiercingFallArrowPatch
+    {
+        private static bool Prefix(Anim_FallDownArrow __instance)
+        {
+            return !Overlord.ArrowPierces(__instance);
+        }
+    }
+
+    /// <summary>君临：二阶段开场 15 秒无敌。</summary>
+    [HarmonyPatch(typeof(Creature), "BeAttacked", new Type[] { typeof(AttackInfo), typeof(float), typeof(bool) })]
+    internal static class OverlordPhaseGuardPatch
+    {
+        private static bool Prefix(Creature __instance)
+        {
+            return !Overlord.IsInvincible(__instance);
+        }
+    }
+
     /// <summary>君临：P1 伤害硬度。</summary>
     [HarmonyPatch(typeof(AI_Boss_EvilHunter), "EvtSetDamageInfoHardValue")]
     internal static class OverlordHardValuePatch
