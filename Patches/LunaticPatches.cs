@@ -17,7 +17,7 @@ namespace LostCastleDebug
         {
             LunaticMode.ScaleMonster(__instance);
             Overlord.ApplyMonsterStats(__instance);
-            Necromancer.ApplyMonsterStats(__instance);
+            Necromancer.InspectMonster(__instance);
         }
     }
 

@@ -1,3 +1,4 @@
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using HarmonyLib;
@@ -12,6 +13,8 @@ namespace LostCastleDebug
         private static readonly FieldInfo FlyDirField = AccessTools.Field(typeof(FlyingObj), "flyDir");
         private static readonly FieldInfo SpeedVecField = AccessTools.Field(typeof(FlyingObj), "speed_vec");
         private static readonly HashSet<int> bossStatsApplied = new HashSet<int>();
+        private static readonly HashSet<string> timerLogs = new HashSet<string>();
+        private static readonly HashSet<string> candidateLogs = new HashSet<string>();
 
         internal static int CooldownLevel
         {
@@ -64,6 +67,18 @@ namespace LostCastleDebug
             get { return 2f * CooldownLevel; }
         }
 
+        internal static IEnumerator ApplyPhaseOneNextFrame(AI_Boss_DeathLord_II ai)
+        {
+            yield return new WaitForEndOfFrame();
+            ApplyPhaseOne(ai);
+        }
+
+        internal static IEnumerator ApplyPhaseTwoNextFrame(AI_Boss_DeathLord_II_P2 ai)
+        {
+            yield return new WaitForEndOfFrame();
+            ApplyPhaseTwo(ai);
+        }
+
         /// <summary>P1：重击与投镰冷却，以及隐藏关 Boss 基础四维。</summary>
         internal static void ApplyPhaseOne(AI_Boss_DeathLord_II ai)
         {
@@ -77,6 +92,9 @@ namespace LostCastleDebug
                 ScaleField(ai, "heavyAtk_interval", CooldownMult);
                 ScaleField(ai, "reaphookThrow_interval", CooldownMult);
             }
+            SingleLog.Log.LogInfo("[NECROMANCER] P1 ready cooldown=" + CooldownLevel
+                + " heavyInterval=" + ReadField(ai, "heavyAtk_interval")
+                + " hookInterval=" + ReadField(ai, "reaphookThrow_interval"));
         }
 
         /// <summary>P2：追咬冷却，以及隐藏关 Boss 基础四维。</summary>
@@ -90,6 +108,27 @@ namespace LostCastleDebug
             if (CooldownLevel > 0)
             {
                 ScaleField(ai, "biteAtk_interval", CooldownMult);
+            }
+            SingleLog.Log.LogInfo("[NECROMANCER] P2 ready cooldown=" + CooldownLevel
+                + " biteInterval=" + ReadField(ai, "biteAtk_interval"));
+        }
+
+        /// <summary>记录实际 DeathLord 类型，但不强化非隐藏关版本。</summary>
+        internal static void InspectMonster(Monster monster)
+        {
+            if (monster == null)
+            {
+                return;
+            }
+            BossAI boss = monster.GetComponent<BossAI>();
+            if (boss == null)
+            {
+                return;
+            }
+            string type = boss.GetType().FullName;
+            if (type.Contains("DeathLord") && candidateLogs.Add(type))
+            {
+                SingleLog.Log.LogInfo("[NECROMANCER] DeathLord candidate " + type);
             }
         }
 
@@ -145,6 +184,12 @@ namespace LostCastleDebug
             if (timer > 0f)
             {
                 field.SetValue(ai, timer - Time.deltaTime * TickBoost);
+            }
+            string logKey = ((UnityEngine.Object)ai).GetInstanceID() + ":" + fieldName;
+            if (timerLogs.Add(logKey))
+            {
+                SingleLog.Log.LogInfo("[NECROMANCER] timer active " + ai.GetType().Name
+                    + "." + fieldName + " value=" + timer + " extra=x" + TickBoost);
             }
         }
 
@@ -263,6 +308,12 @@ namespace LostCastleDebug
         internal static float ScaleOffHandDashSpeed(float value)
         {
             return OffHandLevel > 0 ? value * (1f + 0.15f * OffHandLevel) : value;
+        }
+
+        private static string ReadField(object instance, string name)
+        {
+            FieldInfo field = AccessTools.Field(instance.GetType(), name);
+            return field != null ? field.GetValue(instance).ToString() : "missing";
         }
 
         private static void ScaleField(object instance, string name, float mult)

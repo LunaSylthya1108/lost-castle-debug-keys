@@ -12,7 +12,7 @@ namespace LostCastleDebug
     {
         private static void Postfix(AI_Boss_DeathLord_II __instance)
         {
-            Necromancer.ApplyPhaseOne(__instance);
+            __instance.StartCoroutine(Necromancer.ApplyPhaseOneNextFrame(__instance));
         }
     }
 
@@ -21,7 +21,27 @@ namespace LostCastleDebug
     {
         private static void Postfix(AI_Boss_DeathLord_II_P2 __instance)
         {
-            Necromancer.ApplyPhaseTwo(__instance);
+            __instance.StartCoroutine(Necromancer.ApplyPhaseTwoNextFrame(__instance));
+        }
+    }
+
+    /// <summary>亡者狂热：两阶段必定执行的真实攻击计时推进。</summary>
+    [HarmonyPatch(typeof(AI_Boss_DeathLord_II), "Update")]
+    internal static class NecromancerPhaseOneUpdatePatch
+    {
+        private static void Postfix(AI_Boss_DeathLord_II __instance)
+        {
+            Necromancer.BoostAttackTimer(__instance, "heavyAtk_timer");
+            Necromancer.BoostAttackTimer(__instance, "reaphookThrow_timer");
+        }
+    }
+
+    [HarmonyPatch(typeof(AI_Boss_DeathLord_II_P2), "Update")]
+    internal static class NecromancerPhaseTwoUpdatePatch
+    {
+        private static void Postfix(AI_Boss_DeathLord_II_P2 __instance)
+        {
+            Necromancer.BoostAttackTimer(__instance, "biteAtk_timer");
         }
     }
 
@@ -29,11 +49,6 @@ namespace LostCastleDebug
     [HarmonyPatch(typeof(AI_Boss_DeathLord_II), "UpdateHeavyAttack")]
     internal static class NecromancerHeavyAttackPatch
     {
-        private static void Postfix(AI_Boss_DeathLord_II __instance)
-        {
-            Necromancer.BoostAttackTimer(__instance, "heavyAtk_timer");
-        }
-
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             return NecromancerThresholds.Scale(instructions,
@@ -44,11 +59,6 @@ namespace LostCastleDebug
     [HarmonyPatch(typeof(AI_Boss_DeathLord_II), "UpdateReaphookThrow")]
     internal static class NecromancerReaphookAttackPatch
     {
-        private static void Postfix(AI_Boss_DeathLord_II __instance)
-        {
-            Necromancer.BoostAttackTimer(__instance, "reaphookThrow_timer");
-        }
-
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             return NecromancerThresholds.Scale(instructions,
@@ -60,11 +70,6 @@ namespace LostCastleDebug
     [HarmonyPatch(typeof(AI_Boss_DeathLord_II_P2), "UpdateAtkBite")]
     internal static class NecromancerBiteAttackPatch
     {
-        private static void Postfix(AI_Boss_DeathLord_II_P2 __instance)
-        {
-            Necromancer.BoostAttackTimer(__instance, "biteAtk_timer");
-        }
-
         private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
         {
             return NecromancerThresholds.Scale(instructions,
