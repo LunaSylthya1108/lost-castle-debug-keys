@@ -231,6 +231,42 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractOverlordPhaseGuardLevel, 1); }
         }
+        internal static int NecromancerCooldownLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractNecromancerCooldownLevel); }
+        }
+        internal static int NecromancerSoulScytheLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractNecromancerSoulScytheLevel); }
+        }
+        internal static int NecromancerScytheArrayLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractNecromancerScytheArrayLevel); }
+        }
+        internal static int NecromancerPursuitLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractNecromancerPursuitLevel); }
+        }
+        internal static int NecromancerOffHandLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractNecromancerOffHandLevel); }
+        }
+        internal static int NecromancerHpLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractNecromancerHpLevel); }
+        }
+        internal static int NecromancerAttackLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractNecromancerAttackLevel); }
+        }
+        internal static int NecromancerSpeedLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractNecromancerSpeedLevel); }
+        }
+        internal static int NecromancerAttackSpeedLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractNecromancerAttackSpeedLevel); }
+        }
         internal static int RiskPoints
         {
             get
@@ -246,10 +282,13 @@ namespace LostCastleDebug
                     + OverlordPursuitLevel + OverlordHardnessLevel
                     + OverlordHpLevel + OverlordAttackLevel + OverlordSpeedLevel
                     + OverlordAttackSpeedLevel + OverlordPierceLevel + OverlordNoFallLevel
-                    + OverlordPhaseGuardLevel;
+                    + OverlordPhaseGuardLevel
+                    + NecromancerCooldownLevel + NecromancerSoulScytheLevel + NecromancerScytheArrayLevel
+                    + NecromancerPursuitLevel + NecromancerOffHandLevel + NecromancerHpLevel
+                    + NecromancerAttackLevel + NecromancerSpeedLevel + NecromancerAttackSpeedLevel;
             }
         }
-        internal const int MaxRisk = 166;
+        internal const int MaxRisk = 211;
 
         /// <summary>按总风险折算合约评级；SSS 始终只在达到当前风险上限时出现。</summary>
         internal static string RiskRating
