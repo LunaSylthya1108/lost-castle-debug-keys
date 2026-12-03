@@ -271,6 +271,62 @@ namespace LostCastleDebug
         {
             get { return ClampLevel(DebugPlugin.ContractNecromancerAttackSpeedLevel); }
         }
+        internal static int BlackBulletLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackBulletLevel); }
+        }
+        internal static int BlackCrystalLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackCrystalLevel); }
+        }
+        internal static int BlackBlinkLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackBlinkLevel); }
+        }
+        internal static int BlackBurstLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackBurstLevel); }
+        }
+        internal static int BlackShockwaveLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackShockwaveLevel); }
+        }
+        internal static int BlackLaserLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackLaserLevel); }
+        }
+        internal static int BlackClapLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackClapLevel); }
+        }
+        internal static int BlackFanLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackFanLevel); }
+        }
+        internal static int BlackStormLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackStormLevel); }
+        }
+        internal static int BlackFloodLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackFloodLevel); }
+        }
+        internal static int BlackHpLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackHpLevel); }
+        }
+        internal static int BlackAttackLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackAttackLevel); }
+        }
+        internal static int BlackSpeedLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackSpeedLevel); }
+        }
+        internal static int BlackAttackSpeedLevel
+        {
+            get { return ClampLevel(DebugPlugin.ContractBlackAttackSpeedLevel); }
+        }
         internal static int RiskPoints
         {
             get
@@ -289,10 +345,14 @@ namespace LostCastleDebug
                     + OverlordPhaseGuardLevel
                     + NecromancerCooldownLevel + NecromancerSoulScytheLevel + NecromancerScytheArrayLevel
                     + NecromancerPursuitLevel + NecromancerOffHandLevel + NecromancerHpLevel
-                    + NecromancerAttackLevel + NecromancerSpeedLevel + NecromancerAttackSpeedLevel;
+                    + NecromancerAttackLevel + NecromancerSpeedLevel + NecromancerAttackSpeedLevel
+                    + BlackBulletLevel + BlackCrystalLevel + BlackBlinkLevel + BlackBurstLevel
+                    + BlackShockwaveLevel + BlackLaserLevel + BlackClapLevel + BlackFanLevel
+                    + BlackStormLevel + BlackFloodLevel + BlackHpLevel + BlackAttackLevel
+                    + BlackSpeedLevel + BlackAttackSpeedLevel;
             }
         }
-        internal const int MaxRisk = 216;
+        internal const int MaxRisk = 286;
 
         /// <summary>按总风险折算合约评级；SSS 始终只在达到当前风险上限时出现。</summary>
         internal static string RiskRating

@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Linq;
@@ -19,7 +19,7 @@ namespace LostCastleDebug
         internal static ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("LostCastleDebug");
     }
 
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.4")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.5")]
     public class DebugPlugin : BaseUnityPlugin
     {
         internal static DebugPlugin Instance { get; private set; }
@@ -139,6 +139,20 @@ namespace LostCastleDebug
         internal static ConfigEntry<int> ContractNecromancerAttackLevel;
         internal static ConfigEntry<int> ContractNecromancerSpeedLevel;
         internal static ConfigEntry<int> ContractNecromancerAttackSpeedLevel;
+        internal static ConfigEntry<int> ContractBlackBulletLevel;
+        internal static ConfigEntry<int> ContractBlackCrystalLevel;
+        internal static ConfigEntry<int> ContractBlackBlinkLevel;
+        internal static ConfigEntry<int> ContractBlackBurstLevel;
+        internal static ConfigEntry<int> ContractBlackShockwaveLevel;
+        internal static ConfigEntry<int> ContractBlackLaserLevel;
+        internal static ConfigEntry<int> ContractBlackClapLevel;
+        internal static ConfigEntry<int> ContractBlackFanLevel;
+        internal static ConfigEntry<int> ContractBlackStormLevel;
+        internal static ConfigEntry<int> ContractBlackFloodLevel;
+        internal static ConfigEntry<int> ContractBlackHpLevel;
+        internal static ConfigEntry<int> ContractBlackAttackLevel;
+        internal static ConfigEntry<int> ContractBlackSpeedLevel;
+        internal static ConfigEntry<int> ContractBlackAttackSpeedLevel;
         internal static ConfigEntry<bool> MaxStatOverrideEnabled;
         internal static ConfigEntry<bool> BossForceExitEnabled;
         internal static ConfigEntry<float> BossExitOffsetX;
@@ -204,7 +218,7 @@ namespace LostCastleDebug
         private Vector2 contractOverviewScroll;
         private ContractDef[] contractDefs;
         private int contractGroup;
-        private static readonly string[] ContractGroups = { "恶敌", "衰退", "险地", "缺失", "钢甲", "君临", "死灵" };
+        private static readonly string[] ContractGroups = { "恶敌", "衰退", "险地", "缺失", "钢甲", "君临", "死灵", "黑幕" };
         private GUIStyle contractWindowStyle;
         private GUIStyle contractHeaderStyle;
         private GUIStyle contractTitleStyle;
@@ -328,6 +342,20 @@ namespace LostCastleDebug
             ContractNecromancerAttackLevel = Config.Bind("Contracts.Necromancer", "AttackLevel", 0, "死灵: 隐藏关亡灵之主两阶段攻击力 +30%/级 (0~5)");
             ContractNecromancerSpeedLevel = Config.Bind("Contracts.Necromancer", "SpeedLevel", 0, "死灵: 隐藏关亡灵之主两阶段移动速度 +20%/级 (0~5)");
             ContractNecromancerAttackSpeedLevel = Config.Bind("Contracts.Necromancer", "AttackSpeedLevel", 0, "死灵: 隐藏关亡灵之主两阶段动作速度 +5%/级 (0~5)");
+            ContractBlackBulletLevel = Config.Bind("Contracts.BlackCurtain", "BulletLevel", 0, "黑幕: 一阶段暗弹间隔 -8%/级 (0~5)");
+            ContractBlackCrystalLevel = Config.Bind("Contracts.BlackCurtain", "CrystalLevel", 0, "黑幕: 一阶段水晶冷却 -8%/级, 水晶弹间隔 -10%/级 (0~5)");
+            ContractBlackBlinkLevel = Config.Bind("Contracts.BlackCurtain", "BlinkLevel", 0, "黑幕: 一阶段瞬影间隔 -10%/级 (0~5)");
+            ContractBlackBurstLevel = Config.Bind("Contracts.BlackCurtain", "BurstLevel", 0, "黑幕: 一阶段周身魔爆额外 +1 圈/级, 每圈 6 个落点 (0~5)");
+            ContractBlackShockwaveLevel = Config.Bind("Contracts.BlackCurtain", "ShockwaveLevel", 0, "黑幕: 二阶段地裂冲击间隔 -8%/级 (0~5)");
+            ContractBlackLaserLevel = Config.Bind("Contracts.BlackCurtain", "LaserLevel", 0, "黑幕: 二阶段湮灭光柱与连射间隔 -8%/级 (0~5)");
+            ContractBlackClapLevel = Config.Bind("Contracts.BlackCurtain", "ClapLevel", 0, "黑幕: 二阶段重锤间隔 -8%/级, 震地伤害 +20%/级 (0~5)");
+            ContractBlackFanLevel = Config.Bind("Contracts.BlackCurtain", "FanLevel", 0, "黑幕: 二阶段扇形魔爆判定概率 60% +8%/级 (0~5)");
+            ContractBlackStormLevel = Config.Bind("Contracts.BlackCurtain", "StormLevel", 0, "黑幕: 三阶段魔弹间隔 -10%/级 (0~5)");
+            ContractBlackFloodLevel = Config.Bind("Contracts.BlackCurtain", "FloodLevel", 0, "黑幕: 三阶段每次魔爆 +1 个/级, 间隔 -10%/级 (0~5)");
+            ContractBlackHpLevel = Config.Bind("Contracts.BlackCurtain", "HpLevel", 0, "黑幕: 大领主哈伍德三阶段生命值 +40%/级 (0~5)");
+            ContractBlackAttackLevel = Config.Bind("Contracts.BlackCurtain", "AttackLevel", 0, "黑幕: 大领主哈伍德三阶段攻击力 +30%/级 (0~5)");
+            ContractBlackSpeedLevel = Config.Bind("Contracts.BlackCurtain", "SpeedLevel", 0, "黑幕: 大领主哈伍德三阶段移动速度 +20%/级 (0~5)");
+            ContractBlackAttackSpeedLevel = Config.Bind("Contracts.BlackCurtain", "AttackSpeedLevel", 0, "黑幕: 大领主哈伍德三阶段动作速度 +5%/级 (0~5)");
             MaxStatOverrideEnabled = Config.Bind("Cheats", "MaxStatOverride", true,
                 "MaxStatTool 开启 (默认开启)");
             BossForceExitEnabled = Config.Bind("Cheats", "BossForceExit", true,
@@ -2333,6 +2361,20 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#48", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：幽魂疾行", Effect = lv => lv > 0 ? "两阶段移动速度 " + Pct(20 * lv) : "未启用", Entry = ContractNecromancerSpeedLevel, Max = 5 },
                     new ContractDef { Id = "#49", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：怨魂连击", Effect = lv => lv > 0 ? "两阶段动作速度 " + Pct(5 * lv) : "未启用", Entry = ContractNecromancerAttackSpeedLevel, Max = 5 },
                     new ContractDef { Id = "#50", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：恶灵溢出", Effect = lv => lv > 0 ? "每 " + SteelOverflow.IntervalForLevel(lv).ToString("0.#") + " 秒释放 8 个环形魔爆 · 每发造成自身攻击 " + Pct(50 + 25 * lv) + " · 只伤害玩家与玩家方召唤物" : "未启用", Entry = ContractSteelOverflowLevel, Max = 5 },
+                    new ContractDef { Id = "#51", Group = "黑幕", Section = "第一幕：暗弹与水镜", Name = "黑幕：暗弹如雨", Effect = lv => lv > 0 ? "暗弹间隔 " + Pct(-8 * lv) + "（原生 3 秒）" : "未启用", Entry = ContractBlackBulletLevel, Max = 5 },
+                    new ContractDef { Id = "#52", Group = "黑幕", Section = "第一幕：暗弹与水镜", Name = "黑幕：罪晶孵化", Effect = lv => lv > 0 ? "水晶冷却 " + Pct(-8 * lv) + " · 水晶弹间隔 " + Pct(-10 * lv) : "未启用", Entry = ContractBlackCrystalLevel, Max = 5 },
+                    new ContractDef { Id = "#53", Group = "黑幕", Section = "第一幕：暗弹与水镜", Name = "黑幕：瞬影迷踪", Effect = lv => lv > 0 ? "瞬影间隔 " + Pct(-10 * lv) + "（原生 5 秒）" : "未启用", Entry = ContractBlackBlinkLevel, Max = 5 },
+                    new ContractDef { Id = "#54", Group = "黑幕", Section = "第一幕：暗弹与水镜", Name = "黑幕：暗爆缠身", Effect = lv => lv > 0 ? "周身魔爆额外 +" + lv + " 圈 · 每圈 6 个落点" : "未启用", Entry = ContractBlackBurstLevel, Max = 5 },
+                    new ContractDef { Id = "#55", Group = "黑幕", Section = "第二幕：地裂与光柱", Name = "黑幕：地裂冲击", Effect = lv => lv > 0 ? "地裂冲击间隔 " + Pct(-8 * lv) + "（原生 6 秒）" : "未启用", Entry = ContractBlackShockwaveLevel, Max = 5 },
+                    new ContractDef { Id = "#56", Group = "黑幕", Section = "第二幕：地裂与光柱", Name = "黑幕：湮灭光柱", Effect = lv => lv > 0 ? "光柱间隔 " + Pct(-8 * lv) + " · 连射间隔 " + Pct(-8 * lv) : "未启用", Entry = ContractBlackLaserLevel, Max = 5 },
+                    new ContractDef { Id = "#57", Group = "黑幕", Section = "第二幕：地裂与光柱", Name = "黑幕：重锤裂地", Effect = lv => lv > 0 ? "重锤间隔 " + Pct(-8 * lv) + " · 震地伤害 " + Pct(20 * lv) : "未启用", Entry = ContractBlackClapLevel, Max = 5 },
+                    new ContractDef { Id = "#58", Group = "黑幕", Section = "第二幕：地裂与光柱", Name = "黑幕：魔爆覆盖", Effect = lv => lv > 0 ? "扇形魔爆判定概率 " + Mathf.Min(100, 60 + 8 * lv) + "%（原生 60%）" : "未启用", Entry = ContractBlackFanLevel, Max = 5 },
+                    new ContractDef { Id = "#59", Group = "黑幕", Section = "第三幕：倾泻", Name = "黑幕：万魔弹幕", Effect = lv => lv > 0 ? "魔弹间隔 " + Pct(-10 * lv) + "（原生 0.5 秒）" : "未启用", Entry = ContractBlackStormLevel, Max = 5 },
+                    new ContractDef { Id = "#60", Group = "黑幕", Section = "第三幕：倾泻", Name = "黑幕：魔能倾泻", Effect = lv => lv > 0 ? "每次魔爆 " + (3 + lv) + "~" + (4 + lv) + " 个（原生 3~4）· 间隔 " + Pct(-10 * lv) : "未启用", Entry = ContractBlackFloodLevel, Max = 5 },
+                    new ContractDef { Id = "#61", Group = "黑幕", Section = "基础四维", Name = "黑幕：不灭王躯", Effect = lv => lv > 0 ? "三阶段生命值 " + Pct(40 * lv) + "（每级 +40%）" : "未启用", Entry = ContractBlackHpLevel, Max = 5 },
+                    new ContractDef { Id = "#62", Group = "黑幕", Section = "基础四维", Name = "黑幕：暴君之刃", Effect = lv => lv > 0 ? "三阶段攻击力 " + Pct(30 * lv) + "（每级 +30%）" : "未启用", Entry = ContractBlackAttackLevel, Max = 5 },
+                    new ContractDef { Id = "#63", Group = "黑幕", Section = "基础四维", Name = "黑幕：疾行王威", Effect = lv => lv > 0 ? "三阶段移动速度 " + Pct(20 * lv) + "（每级 +20%）" : "未启用", Entry = ContractBlackSpeedLevel, Max = 5 },
+                    new ContractDef { Id = "#64", Group = "黑幕", Section = "基础四维", Name = "黑幕：崩碎连击", Effect = lv => lv > 0 ? "三阶段动作速度 " + Pct(5 * lv) + "（每级 +5%）" : "未启用", Entry = ContractBlackAttackSpeedLevel, Max = 5 },
                 };
                 for (int i = 0; i < contractDefs.Length; i++)
                 {
@@ -2397,6 +2439,21 @@ namespace LostCastleDebug
                     return "死灵";
                 case "#50":
                     return "钢甲";
+                case "#51":
+                case "#52":
+                case "#53":
+                case "#54":
+                case "#55":
+                case "#56":
+                case "#57":
+                case "#58":
+                case "#59":
+                case "#60":
+                case "#61":
+                case "#62":
+                case "#63":
+                case "#64":
+                    return "黑幕";
                 default:
                     return "恶敌";
             }
@@ -2451,6 +2508,7 @@ namespace LostCastleDebug
                 case "缺失": return "作战时限与资源获取限制";
                 case "钢甲": return "两种恶灵铠甲的专属精英、增援、属性与重生";
                 case "死灵": return "隐藏关亡灵之主的魔弹门、邪雷、魂首、追猎与基础四维";
+                case "黑幕": return "大领主哈伍德三阶段的暗弹、水晶、瞬影、地裂、光柱、震地与基础四维";
                 default: return "敌人属性、精英、行为、噩梦变体与上位替代";
             }
         }
@@ -2609,7 +2667,7 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>危机合约独立界面：左侧指令集一键满级，右侧按通用或怪物专属分区。</summary>
+        /// <summary>危机合约独立界面：左侧指标集一键满级，右侧按通用或怪物专属分区。</summary>
         private void DrawContractWindow(int id)
         {
             GUILayout.BeginVertical();
@@ -2677,7 +2735,7 @@ namespace LostCastleDebug
             GUILayout.BeginHorizontal(GUILayout.Height(344f));
             GUILayout.Space(8f);
             GUILayout.BeginVertical(contractHeaderStyle, GUILayout.Width(220f), GUILayout.Height(336f));
-            GUILayout.Label("COMMAND SETS // 指令集", contractMicroStyle);
+            GUILayout.Label("COMMAND SETS // 指标集", contractMicroStyle);
             contractSetScroll = GUILayout.BeginScrollView(contractSetScroll, false, false, GUILayout.Height(250f));
             for (int i = 0; i < ContractGroups.Length; i++)
             {
@@ -2686,7 +2744,7 @@ namespace LostCastleDebug
                 int count;
                 int maxRisk;
                 ContractGroupSummary(ContractGroups[i], out selected, out risk, out count, out maxRisk);
-                string text = "指令集：" + ContractGroups[i] + "\n已选 " + selected + "/" + count
+                string text = "指标集：" + ContractGroups[i] + "\n已选 " + selected + "/" + count
                     + " · RISK " + risk + "/" + maxRisk;
                 bool lit = count > 0 && selected >= count;
                 GUIStyle groupStyle = lit
@@ -2711,13 +2769,13 @@ namespace LostCastleDebug
             }
             GUILayout.EndScrollView();
             GUILayout.FlexibleSpace();
-            GUILayout.Label("点击指令集：本组全部点亮（金色）", contractMicroStyle);
+            GUILayout.Label("点击指标集：本组全部点亮（金色）", contractMicroStyle);
             GUILayout.Label("再次点击：本组全部取消", contractMicroStyle);
             GUILayout.EndVertical();
             GUILayout.Space(8f);
 
             GUILayout.BeginVertical(GUILayout.ExpandWidth(true), GUILayout.Height(336f));
-            GUILayout.Label("指令集：" + ContractGroups[contractGroup] + " // "
+            GUILayout.Label("指标集：" + ContractGroups[contractGroup] + " // "
                 + ContractGroupDescription(ContractGroups[contractGroup]), contractEffectActiveStyle,
                 GUILayout.Height(28f));
             contractScroll = GUILayout.BeginScrollView(contractScroll, false, false, GUILayout.Height(300f));
@@ -3398,3 +3456,4 @@ namespace LostCastleDebug
     }
 
 }
+
