@@ -352,7 +352,7 @@ namespace LostCastleDebug
                     + BlackSpeedLevel + BlackAttackSpeedLevel;
             }
         }
-        internal const int MaxRisk = 286;
+        internal const int MaxRisk = 264;
 
         /// <summary>按总风险折算合约评级；SSS 始终只在达到当前风险上限时出现。</summary>
         internal static string RiskRating

@@ -342,16 +342,16 @@ namespace LostCastleDebug
             ContractNecromancerAttackLevel = Config.Bind("Contracts.Necromancer", "AttackLevel", 0, "死灵: 隐藏关亡灵之主两阶段攻击力 +30%/级 (0~5)");
             ContractNecromancerSpeedLevel = Config.Bind("Contracts.Necromancer", "SpeedLevel", 0, "死灵: 隐藏关亡灵之主两阶段移动速度 +20%/级 (0~5)");
             ContractNecromancerAttackSpeedLevel = Config.Bind("Contracts.Necromancer", "AttackSpeedLevel", 0, "死灵: 隐藏关亡灵之主两阶段动作速度 +5%/级 (0~5)");
-            ContractBlackBulletLevel = Config.Bind("Contracts.BlackCurtain", "BulletLevel", 0, "黑幕: 一阶段暗弹间隔 -8%/级 (0~5)");
-            ContractBlackCrystalLevel = Config.Bind("Contracts.BlackCurtain", "CrystalLevel", 0, "黑幕: 一阶段水晶冷却 -8%/级, 水晶弹间隔 -10%/级 (0~5)");
-            ContractBlackBlinkLevel = Config.Bind("Contracts.BlackCurtain", "BlinkLevel", 0, "黑幕: 一阶段瞬影间隔 -10%/级 (0~5)");
-            ContractBlackBurstLevel = Config.Bind("Contracts.BlackCurtain", "BurstLevel", 0, "黑幕: 一阶段周身魔爆额外 +1 圈/级, 每圈 6 个落点 (0~5)");
-            ContractBlackShockwaveLevel = Config.Bind("Contracts.BlackCurtain", "ShockwaveLevel", 0, "黑幕: 二阶段地裂冲击间隔 -8%/级 (0~5)");
-            ContractBlackLaserLevel = Config.Bind("Contracts.BlackCurtain", "LaserLevel", 0, "黑幕: 二阶段湮灭光柱与连射间隔 -8%/级 (0~5)");
-            ContractBlackClapLevel = Config.Bind("Contracts.BlackCurtain", "ClapLevel", 0, "黑幕: 二阶段重锤间隔 -8%/级, 震地伤害 +20%/级 (0~5)");
-            ContractBlackFanLevel = Config.Bind("Contracts.BlackCurtain", "FanLevel", 0, "黑幕: 二阶段扇形魔爆判定概率 60% +8%/级 (0~5)");
-            ContractBlackStormLevel = Config.Bind("Contracts.BlackCurtain", "StormLevel", 0, "黑幕: 三阶段魔弹间隔 -10%/级 (0~5)");
-            ContractBlackFloodLevel = Config.Bind("Contracts.BlackCurtain", "FloodLevel", 0, "黑幕: 三阶段每次魔爆 +1 个/级, 间隔 -10%/级 (0~5)");
+            ContractBlackBulletLevel = Config.Bind("Contracts.BlackCurtain", "BulletLevel", 0, "黑幕: 一阶段暗弹间隔 -8%/级 (0~4)");
+            ContractBlackCrystalLevel = Config.Bind("Contracts.BlackCurtain", "CrystalLevel", 0, "黑幕: 一阶段水晶冷却 -8%/级, 水晶弹间隔 -10%/级 (0~4)");
+            ContractBlackBlinkLevel = Config.Bind("Contracts.BlackCurtain", "BlinkLevel", 0, "黑幕: 一阶段瞬影间隔 -10%/级 (0~4)");
+            ContractBlackBurstLevel = Config.Bind("Contracts.BlackCurtain", "BurstLevel", 0, "黑幕: 一阶段周身魔爆额外 +1 圈/级, 每圈 6 个落点 (0~4)");
+            ContractBlackShockwaveLevel = Config.Bind("Contracts.BlackCurtain", "ShockwaveLevel", 0, "黑幕: 二阶段地裂冲击间隔 -8%/级 (0~2)");
+            ContractBlackLaserLevel = Config.Bind("Contracts.BlackCurtain", "LaserLevel", 0, "黑幕: 二阶段湮灭光柱与连射间隔 -8%/级 (0~2)");
+            ContractBlackClapLevel = Config.Bind("Contracts.BlackCurtain", "ClapLevel", 0, "黑幕: 二阶段重锤间隔 -8%/级, 震地伤害 +20%/级 (0~2)");
+            ContractBlackFanLevel = Config.Bind("Contracts.BlackCurtain", "FanLevel", 0, "黑幕: 二阶段扇形魔爆判定概率 60% +8%/级 (0~2)");
+            ContractBlackStormLevel = Config.Bind("Contracts.BlackCurtain", "StormLevel", 0, "黑幕: 三阶段魔弹间隔 -10%/级 (0~2)");
+            ContractBlackFloodLevel = Config.Bind("Contracts.BlackCurtain", "FloodLevel", 0, "黑幕: 三阶段每次魔爆 +1 个/级, 间隔 -10%/级 (0~2)");
             ContractBlackHpLevel = Config.Bind("Contracts.BlackCurtain", "HpLevel", 0, "黑幕: 大领主哈伍德三阶段生命值 +40%/级 (0~5)");
             ContractBlackAttackLevel = Config.Bind("Contracts.BlackCurtain", "AttackLevel", 0, "黑幕: 大领主哈伍德三阶段攻击力 +30%/级 (0~5)");
             ContractBlackSpeedLevel = Config.Bind("Contracts.BlackCurtain", "SpeedLevel", 0, "黑幕: 大领主哈伍德三阶段移动速度 +20%/级 (0~5)");
@@ -2361,16 +2361,16 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#48", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：幽魂疾行", Effect = lv => lv > 0 ? "两阶段移动速度 " + Pct(20 * lv) : "未启用", Entry = ContractNecromancerSpeedLevel, Max = 5 },
                     new ContractDef { Id = "#49", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：怨魂连击", Effect = lv => lv > 0 ? "两阶段动作速度 " + Pct(5 * lv) : "未启用", Entry = ContractNecromancerAttackSpeedLevel, Max = 5 },
                     new ContractDef { Id = "#50", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：恶灵溢出", Effect = lv => lv > 0 ? "每 " + SteelOverflow.IntervalForLevel(lv).ToString("0.#") + " 秒释放 8 个环形魔爆 · 每发造成自身攻击 " + Pct(50 + 25 * lv) + " · 只伤害玩家与玩家方召唤物" : "未启用", Entry = ContractSteelOverflowLevel, Max = 5 },
-                    new ContractDef { Id = "#51", Group = "黑幕", Section = "专属技能", Name = "黑幕：暗弹如雨", Effect = lv => lv > 0 ? "暗弹间隔 " + Pct(-8 * lv) + "（原生 3 秒）" : "未启用", Entry = ContractBlackBulletLevel, Max = 5 },
-                    new ContractDef { Id = "#52", Group = "黑幕", Section = "专属技能", Name = "黑幕：罪晶孵化", Effect = lv => lv > 0 ? "水晶冷却 " + Pct(-8 * lv) + " · 水晶弹间隔 " + Pct(-10 * lv) : "未启用", Entry = ContractBlackCrystalLevel, Max = 5 },
-                    new ContractDef { Id = "#53", Group = "黑幕", Section = "专属技能", Name = "黑幕：瞬影迷踪", Effect = lv => lv > 0 ? "瞬影间隔 " + Pct(-10 * lv) + "（原生 5 秒）" : "未启用", Entry = ContractBlackBlinkLevel, Max = 5 },
-                    new ContractDef { Id = "#54", Group = "黑幕", Section = "专属技能", Name = "黑幕：暗爆缠身", Effect = lv => lv > 0 ? "周身魔爆额外 +" + lv + " 圈 · 每圈 6 个落点" : "未启用", Entry = ContractBlackBurstLevel, Max = 5 },
-                    new ContractDef { Id = "#55", Group = "黑幕", Section = "专属技能", Name = "黑幕：地裂冲击", Effect = lv => lv > 0 ? "地裂冲击间隔 " + Pct(-8 * lv) + "（原生 6 秒）" : "未启用", Entry = ContractBlackShockwaveLevel, Max = 5 },
-                    new ContractDef { Id = "#56", Group = "黑幕", Section = "专属技能", Name = "黑幕：湮灭光柱", Effect = lv => lv > 0 ? "光柱间隔 " + Pct(-8 * lv) + " · 连射间隔 " + Pct(-8 * lv) : "未启用", Entry = ContractBlackLaserLevel, Max = 5 },
-                    new ContractDef { Id = "#57", Group = "黑幕", Section = "专属技能", Name = "黑幕：重锤裂地", Effect = lv => lv > 0 ? "重锤间隔 " + Pct(-8 * lv) + " · 震地伤害 " + Pct(20 * lv) : "未启用", Entry = ContractBlackClapLevel, Max = 5 },
-                    new ContractDef { Id = "#58", Group = "黑幕", Section = "专属技能", Name = "黑幕：魔爆覆盖", Effect = lv => lv > 0 ? "扇形魔爆判定概率 " + Mathf.Min(100, 60 + 8 * lv) + "%（原生 60%）" : "未启用", Entry = ContractBlackFanLevel, Max = 5 },
-                    new ContractDef { Id = "#59", Group = "黑幕", Section = "专属技能", Name = "黑幕：万魔弹幕", Effect = lv => lv > 0 ? "魔弹间隔 " + Pct(-10 * lv) + "（原生 0.5 秒）" : "未启用", Entry = ContractBlackStormLevel, Max = 5 },
-                    new ContractDef { Id = "#60", Group = "黑幕", Section = "专属技能", Name = "黑幕：魔能倾泻", Effect = lv => lv > 0 ? "每次魔爆 " + (3 + lv) + "~" + (4 + lv) + " 个（原生 3~4）· 间隔 " + Pct(-10 * lv) : "未启用", Entry = ContractBlackFloodLevel, Max = 5 },
+                    new ContractDef { Id = "#51", Group = "黑幕", Section = "专属技能", Name = "黑幕：暗弹如雨", Effect = lv => lv > 0 ? "暗弹间隔 " + Pct(-8 * lv) + "（原生 3 秒）" : "未启用", Entry = ContractBlackBulletLevel, Max = 4 },
+                    new ContractDef { Id = "#52", Group = "黑幕", Section = "专属技能", Name = "黑幕：罪晶孵化", Effect = lv => lv > 0 ? "水晶冷却 " + Pct(-8 * lv) + " · 水晶弹间隔 " + Pct(-10 * lv) : "未启用", Entry = ContractBlackCrystalLevel, Max = 4 },
+                    new ContractDef { Id = "#53", Group = "黑幕", Section = "专属技能", Name = "黑幕：瞬影迷踪", Effect = lv => lv > 0 ? "瞬影间隔 " + Pct(-10 * lv) + "（原生 5 秒）" : "未启用", Entry = ContractBlackBlinkLevel, Max = 4 },
+                    new ContractDef { Id = "#54", Group = "黑幕", Section = "专属技能", Name = "黑幕：暗爆缠身", Effect = lv => lv > 0 ? "周身魔爆额外 +" + lv + " 圈 · 每圈 6 个落点" : "未启用", Entry = ContractBlackBurstLevel, Max = 4 },
+                    new ContractDef { Id = "#55", Group = "黑幕", Section = "专属技能", Name = "黑幕：地裂冲击", Effect = lv => lv > 0 ? "地裂冲击间隔 " + Pct(-8 * lv) + "（原生 6 秒）" : "未启用", Entry = ContractBlackShockwaveLevel, Max = 2 },
+                    new ContractDef { Id = "#56", Group = "黑幕", Section = "专属技能", Name = "黑幕：湮灭光柱", Effect = lv => lv > 0 ? "光柱间隔 " + Pct(-8 * lv) + " · 连射间隔 " + Pct(-8 * lv) : "未启用", Entry = ContractBlackLaserLevel, Max = 2 },
+                    new ContractDef { Id = "#57", Group = "黑幕", Section = "专属技能", Name = "黑幕：重锤裂地", Effect = lv => lv > 0 ? "重锤间隔 " + Pct(-8 * lv) + " · 震地伤害 " + Pct(20 * lv) : "未启用", Entry = ContractBlackClapLevel, Max = 2 },
+                    new ContractDef { Id = "#58", Group = "黑幕", Section = "专属技能", Name = "黑幕：魔爆覆盖", Effect = lv => lv > 0 ? "扇形魔爆判定概率 " + Mathf.Min(100, 60 + 8 * lv) + "%（原生 60%）" : "未启用", Entry = ContractBlackFanLevel, Max = 2 },
+                    new ContractDef { Id = "#59", Group = "黑幕", Section = "专属技能", Name = "黑幕：万魔弹幕", Effect = lv => lv > 0 ? "魔弹间隔 " + Pct(-10 * lv) + "（原生 0.5 秒）" : "未启用", Entry = ContractBlackStormLevel, Max = 2 },
+                    new ContractDef { Id = "#60", Group = "黑幕", Section = "专属技能", Name = "黑幕：魔能倾泻", Effect = lv => lv > 0 ? "每次魔爆 " + (3 + lv) + "~" + (4 + lv) + " 个（原生 3~4）· 间隔 " + Pct(-10 * lv) : "未启用", Entry = ContractBlackFloodLevel, Max = 2 },
                     new ContractDef { Id = "#61", Group = "黑幕", Section = "基础四维", Name = "黑幕：不灭王躯", Effect = lv => lv > 0 ? "三阶段生命值 " + Pct(40 * lv) + "（每级 +40%）" : "未启用", Entry = ContractBlackHpLevel, Max = 5 },
                     new ContractDef { Id = "#62", Group = "黑幕", Section = "基础四维", Name = "黑幕：暴君之刃", Effect = lv => lv > 0 ? "三阶段攻击力 " + Pct(30 * lv) + "（每级 +30%）" : "未启用", Entry = ContractBlackAttackLevel, Max = 5 },
                     new ContractDef { Id = "#63", Group = "黑幕", Section = "基础四维", Name = "黑幕：疾行王威", Effect = lv => lv > 0 ? "三阶段移动速度 " + Pct(20 * lv) + "（每级 +20%）" : "未启用", Entry = ContractBlackSpeedLevel, Max = 5 },
@@ -2614,7 +2614,30 @@ namespace LostCastleDebug
             GUILayout.EndVertical();
             if (lv != d.Entry.Value)
             {
-                d.Entry.Value = lv;
+                SetContractLevel(d, lv);
+            }
+        }
+
+        /// <summary>设置单条词条等级；君临与黑幕互斥，点亮任一侧会清空另一侧。</summary>
+        private void SetContractLevel(ContractDef def, int lv)
+        {
+            def.Entry.Value = lv;
+            if (lv <= 0)
+            {
+                return;
+            }
+            string other = def.Group == "君临" ? "黑幕" : (def.Group == "黑幕" ? "君临" : null);
+            if (other == null)
+            {
+                return;
+            }
+            ContractDef[] all = ContractDefs();
+            for (int i = 0; i < all.Length; i++)
+            {
+                if (all[i].Group == other && all[i].Entry != null && all[i].Entry.Value > 0)
+                {
+                    all[i].Entry.Value = 0;
+                }
             }
         }
 
@@ -2760,7 +2783,7 @@ namespace LostCastleDebug
                         ContractDef d = allContractDefs[j];
                         if (d.Group == ContractGroups[i] && d.Entry != null)
                         {
-                            d.Entry.Value = lit ? 0 : d.Max;
+                            SetContractLevel(d, lit ? 0 : d.Max);
                         }
                     }
                     SingleLog.Log.LogInfo("[LUNATIC] contract set " + (lit ? "cleared " : "max ")
