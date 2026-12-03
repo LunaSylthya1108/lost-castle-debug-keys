@@ -70,6 +70,7 @@ namespace LostCastleDebug
         // 乌尔塔尔佩刀突进斩: 单次位移内结算固定连斩数
         private const int DashSlashHits = 50;
         private const float DashSlashInterval = 0.032f;
+        private const float DashSlashDamageScale = 2f;
 
         // P0-3: 换关时重置所有技能引用, 避免 ActionMgr 重建后引用失效
         internal static void ResetCache()
@@ -609,7 +610,7 @@ namespace LostCastleDebug
                     }
                 }
                 DealDamage(hero, skill, hero.transform.position, radius,
-                    "dash " + (i + 1) + "/" + DashSlashHits, false);
+                    "dash " + (i + 1) + "/" + DashSlashHits, false, DashSlashDamageScale);
                 executed++;
                 if (i < DashSlashHits - 1)
                 {
@@ -617,11 +618,12 @@ namespace LostCastleDebug
                 }
             }
             SingleLog.Log.LogInfo("[COMBO] Ulthar dash multi-slash hits=" + executed
-                + " effects=" + effects + " interval=" + DashSlashInterval + " singleDash=true");
+                + " effects=" + effects + " interval=" + DashSlashInterval
+                + " damageScale=" + DashSlashDamageScale + " singleDash=true");
         }
 
         private static int DealDamage(HeroBase hero, ActionInfo skill, Vector3 center, float radius,
-            string tag, bool verbose = true)
+            string tag, bool verbose = true, float damageScale = 1f)
         {
             int dir = hero.getDir() >= 0 ? 1 : -1;
             int attack = hero.propertiesInspector.attack;
@@ -630,7 +632,8 @@ namespace LostCastleDebug
             {
                 factor = hero.Skill != null && hero.Skill.Damage > 0.01f ? hero.Skill.Damage : 1f;
             }
-            int damage = Mathf.Max(1, Mathf.RoundToInt((float)attack * factor * hero.attack_damage_factor));
+            int damage = Mathf.Max(1, Mathf.RoundToInt((float)attack * factor * hero.attack_damage_factor
+                * damageScale));
             bool isCritical = UnityEngine.Random.Range(0, 100) < hero.propertiesInspector.critical;
             string actionName = string.IsNullOrEmpty(skill.anim_clip_name) ? skill.name : skill.anim_clip_name;
             int hit = 0;

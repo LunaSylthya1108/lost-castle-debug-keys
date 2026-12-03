@@ -19,7 +19,7 @@ namespace LostCastleDebug
         internal static ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("LostCastleDebug");
     }
 
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.8.5")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.8.6")]
     public class DebugPlugin : BaseUnityPlugin
     {
         internal static DebugPlugin Instance { get; private set; }
