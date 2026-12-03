@@ -67,6 +67,10 @@ namespace LostCastleDebug
         private static ActionInfo immortalSkill;
         private static bool skillsResolved;
 
+        // 乌尔塔尔佩刀突进斩: 单次位移内结算固定连斩数
+        private const int DashSlashHits = 50;
+        private const float DashSlashInterval = 0.012f;
+
         // P0-3: 换关时重置所有技能引用, 避免 ActionMgr 重建后引用失效
         internal static void ResetCache()
         {
@@ -171,7 +175,14 @@ namespace LostCastleDebug
             bool nativeHandled = stage == 4 && TrySpawnAura(hero, used);
             if (!nativeHandled && stage != 4)
             {
-                Strike(hero, used, stage);
+                if (stage == 1)
+                {
+                    yield return DashMultiSlash(hero, used);
+                }
+                else
+                {
+                    Strike(hero, used, stage);
+                }
             }
             if (stage == 3)
             {
@@ -556,7 +567,43 @@ namespace LostCastleDebug
             }
         }
 
-        private static int DealDamage(HeroBase hero, ActionInfo skill, Vector3 center, float radius, string tag)
+        /// <summary>乌尔塔尔佩刀突进斩: 只播放一次突进，原地连续结算 50 次斩击，不重复位移。</summary>
+        private static IEnumerator DashMultiSlash(HeroBase hero, ActionInfo skill)
+        {
+            if (hero == null || skill == null)
+            {
+                yield break;
+            }
+            try
+            {
+                SpawnEffect(skill, hero, hero.getDir() >= 0 ? 1 : -1);
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[COMBO] dash effect failed: " + ex.Message);
+            }
+            float radius = Mathf.Max(6f, skill.damage_size.x + 3f);
+            int executed = 0;
+            for (int i = 0; i < DashSlashHits; i++)
+            {
+                if (hero == null || !hero.IsAlive)
+                {
+                    break;
+                }
+                DealDamage(hero, skill, hero.transform.position, radius,
+                    "dash " + (i + 1) + "/" + DashSlashHits, false);
+                executed++;
+                if (i < DashSlashHits - 1)
+                {
+                    yield return new WaitForSeconds(DashSlashInterval);
+                }
+            }
+            SingleLog.Log.LogInfo("[COMBO] Ulthar dash multi-slash hits=" + executed
+                + " interval=" + DashSlashInterval + " singleDash=true");
+        }
+
+        private static int DealDamage(HeroBase hero, ActionInfo skill, Vector3 center, float radius,
+            string tag, bool verbose = true)
         {
             int dir = hero.getDir() >= 0 ? 1 : -1;
             int attack = hero.propertiesInspector.attack;
@@ -613,8 +660,11 @@ namespace LostCastleDebug
                     try
                     {
                         c.DamageCalculateByDebuff(realDamage);
-                        SingleLog.Log.LogInfo("[COMBO] debuff-path damage " + realDamage + " on " + c.name
-                            + " hp=" + c.propertiesInspector.CurrentHp);
+                        if (verbose)
+                        {
+                            SingleLog.Log.LogInfo("[COMBO] debuff-path damage " + realDamage + " on " + c.name
+                                + " hp=" + c.propertiesInspector.CurrentHp);
+                        }
                     }
                     catch (System.Exception ex)
                     {
@@ -632,9 +682,12 @@ namespace LostCastleDebug
                     + " hpMax=" + c.propertiesInspector.maxHp + " alive=" + c.IsAlive + "]";
                 hit++;
             }
-            SingleLog.Log.LogInfo("[COMBO] " + tag + " skill=" + skill.name + " dmg=" + damage
-                + " crit=" + isCritical + " hit=" + hit + " radius=" + radius + " dir=" + dir
-                + " scanned=" + allList.Count + " hits=" + hits);
+            if (verbose)
+            {
+                SingleLog.Log.LogInfo("[COMBO] " + tag + " skill=" + skill.name + " dmg=" + damage
+                    + " crit=" + isCritical + " hit=" + hit + " radius=" + radius + " dir=" + dir
+                    + " scanned=" + allList.Count + " hits=" + hits);
+            }
             return hit;
         }
 
