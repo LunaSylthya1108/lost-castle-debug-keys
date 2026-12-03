@@ -69,7 +69,7 @@ namespace LostCastleDebug
 
         // 乌尔塔尔佩刀突进斩: 单次位移内结算固定连斩数
         private const int DashSlashHits = 50;
-        private const float DashSlashInterval = 0.012f;
+        private const float DashSlashInterval = 0.032f;
 
         // P0-3: 换关时重置所有技能引用, 避免 ActionMgr 重建后引用失效
         internal static void ResetCache()
@@ -595,10 +595,12 @@ namespace LostCastleDebug
                 int dir = hero.getDir() >= 0 ? 1 : -1;
                 if (prefab != null)
                 {
-                    // 每次斩击都生成特效; 轻微抖动位置与朝向, 让 50 道斩击视觉上分散而不是重叠成一团
+                    // 50 斩沿突进方向由近到远铺开, 位置抖动放缓, 避免全部堆在角色身前
+                    float t = DashSlashHits > 1 ? (float)i / (DashSlashHits - 1) : 0f;
+                    float forward = Mathf.Lerp(2.2f, 5.6f, t) + UnityEngine.Random.Range(-0.35f, 0.35f);
                     Vector3 pos = hero.transform.position + new Vector3(
-                        dir * (1.3f + UnityEngine.Random.Range(-0.5f, 0.5f)),
-                        0.3f + UnityEngine.Random.Range(-0.7f, 0.7f),
+                        dir * forward,
+                        0.4f + UnityEngine.Random.Range(-1.1f, 1.1f),
                         0f);
                     GameObject go = SpawnEffectFrom(prefab, pos, 3f);
                     if (go != null)
