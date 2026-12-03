@@ -567,28 +567,44 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>乌尔塔尔佩刀突进斩: 只播放一次突进，原地连续结算 50 次斩击，不重复位移。</summary>
+        /// <summary>乌尔塔尔佩刀突进斩: 只播放一次突进，原地连续结算 50 次斩击，每斩生成一次特效。</summary>
         private static IEnumerator DashMultiSlash(HeroBase hero, ActionInfo skill)
         {
             if (hero == null || skill == null)
             {
                 yield break;
             }
-            try
+            GameObject prefab = skill.fly_prefab;
+            if (prefab == null && !string.IsNullOrEmpty(skill.attack_effect))
             {
-                SpawnEffect(skill, hero, hero.getDir() >= 0 ? 1 : -1);
+                prefab = Resources.Load<GameObject>(skill.attack_effect);
             }
-            catch (System.Exception ex)
+            if (prefab == null)
             {
-                SingleLog.Log.LogWarning("[COMBO] dash effect failed: " + ex.Message);
+                SingleLog.Log.LogWarning("[COMBO] dash effect prefab missing, damage only");
             }
             float radius = Mathf.Max(6f, skill.damage_size.x + 3f);
             int executed = 0;
+            int effects = 0;
             for (int i = 0; i < DashSlashHits; i++)
             {
                 if (hero == null || !hero.IsAlive)
                 {
                     break;
+                }
+                int dir = hero.getDir() >= 0 ? 1 : -1;
+                if (prefab != null)
+                {
+                    // 每次斩击都生成特效; 轻微抖动位置与朝向, 让 50 道斩击视觉上分散而不是重叠成一团
+                    Vector3 pos = hero.transform.position + new Vector3(
+                        dir * (1.3f + UnityEngine.Random.Range(-0.5f, 0.5f)),
+                        0.3f + UnityEngine.Random.Range(-0.7f, 0.7f),
+                        0f);
+                    GameObject go = SpawnEffectFrom(prefab, pos, 3f);
+                    if (go != null)
+                    {
+                        effects++;
+                    }
                 }
                 DealDamage(hero, skill, hero.transform.position, radius,
                     "dash " + (i + 1) + "/" + DashSlashHits, false);
@@ -599,7 +615,7 @@ namespace LostCastleDebug
                 }
             }
             SingleLog.Log.LogInfo("[COMBO] Ulthar dash multi-slash hits=" + executed
-                + " interval=" + DashSlashInterval + " singleDash=true");
+                + " effects=" + effects + " interval=" + DashSlashInterval + " singleDash=true");
         }
 
         private static int DealDamage(HeroBase hero, ActionInfo skill, Vector3 center, float radius,
@@ -1002,6 +1018,10 @@ namespace LostCastleDebug
 
         private static void SpawnEffect(ActionInfo skill, HeroBase hero, int dir)
         {
+            if (skill == null || hero == null)
+            {
+                return;
+            }
             Vector3 pos = hero.transform.position + new Vector3(dir * 1.5f, 0.3f, 0f);
             GameObject go = null;
             if (skill.fly_prefab != null)
@@ -1019,6 +1039,43 @@ namespace LostCastleDebug
             if (go != null)
             {
                 NeutralizeDamage(go);
+            }
+        }
+
+        /// <summary>按预制体生成单个斩击特效, 并安排自动销毁, 避免 50 连斩残留对象。</summary>
+        private static GameObject SpawnEffectFrom(GameObject prefab, Vector3 pos, float lifetime)
+        {
+            if (prefab == null)
+            {
+                return null;
+            }
+            try
+            {
+                GameObject go = UnityEngine.Object.Instantiate(prefab, pos, Quaternion.identity);
+                if (go == null)
+                {
+                    return null;
+                }
+                NeutralizeDamage(go);
+                if (lifetime > 0f && ComboRunner.Instance != null)
+                {
+                    ComboRunner.Instance.StartCoroutine(DestroyLater(go, lifetime));
+                }
+                return go;
+            }
+            catch (System.Exception ex)
+            {
+                SingleLog.Log.LogWarning("[COMBO] dash effect spawn failed: " + ex.Message);
+                return null;
+            }
+        }
+
+        private static IEnumerator DestroyLater(GameObject go, float seconds)
+        {
+            yield return new WaitForSeconds(seconds);
+            if (go != null)
+            {
+                UnityEngine.Object.Destroy(go);
             }
         }
     }
