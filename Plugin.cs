@@ -239,17 +239,29 @@ namespace LostCastleDebug
         }
 
         /// <summary>按权重累计的风险分上限。</summary>
+        /// <summary>按权重累计的风险分上限；君临与黑幕互斥，只按其中较高的一组计入。</summary>
         internal static int ContractRiskCapacity
         {
             get
             {
                 ContractDef[] defs = ContractDefs();
                 int sum = 0;
+                int king = 0;
+                int black = 0;
                 for (int i = 0; i < defs.Length; i++)
                 {
-                    sum += defs[i].Max * defs[i].Weight;
+                    int cap = defs[i].Max * defs[i].Weight;
+                    sum += cap;
+                    if (defs[i].Group == "君临")
+                    {
+                        king += cap;
+                    }
+                    else if (defs[i].Group == "黑幕")
+                    {
+                        black += cap;
+                    }
                 }
-                return sum;
+                return sum - Mathf.Min(king, black);
             }
         }
         private int contractGroup;
