@@ -63,6 +63,9 @@ namespace LostCastleDebug
         internal static bool IsRunning => state == BossRushState.WaitingForScene
             || state == BossRushState.Fighting || state == BossRushState.Intermission;
         internal static bool SuppressNativeRewards => suppressNativeRewards;
+        internal static bool ContractExclusionDisabled
+            => DebugPlugin.BossRushNoContractExclusion == null
+                || DebugPlugin.BossRushNoContractExclusion.Value;
         internal static BossRushEntry CurrentEntry => currentIndex >= 0 && currentIndex < route.Count
             ? route[currentIndex] : null;
         internal static float IntermissionRemaining => state == BossRushState.Intermission

@@ -19,7 +19,7 @@ namespace LostCastleDebug
         internal static ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("LostCastleDebug");
     }
 
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.8.0")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.8.1")]
     public class DebugPlugin : BaseUnityPlugin
     {
         internal static DebugPlugin Instance { get; private set; }
@@ -167,6 +167,7 @@ namespace LostCastleDebug
         internal static ConfigEntry<bool> BossRushIncludeRuin;
         internal static ConfigEntry<int> BossRushRecoveryMode;
         internal static ConfigEntry<float> BossRushIntermissionSeconds;
+        internal static ConfigEntry<bool> BossRushNoContractExclusion;
         internal static ConfigEntry<KeyCode> KeyItemBrowser;
         internal static ConfigEntry<KeyCode> KeyForceBossDie;
         internal static ConfigEntry<KeyCode> KeyClearField;
@@ -244,8 +245,7 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>按权重累计的风险分上限。</summary>
-        /// <summary>按权重累计的风险分上限；君临与黑幕互斥，只按其中较高的一组计入。</summary>
+        /// <summary>按权重累计的风险分上限；Boss Rush 词条不互斥时全额计入，否则君临与黑幕只取较高一组。</summary>
         internal static int ContractRiskCapacity
         {
             get
@@ -266,6 +266,10 @@ namespace LostCastleDebug
                     {
                         black += cap;
                     }
+                }
+                if (BossRush.ContractExclusionDisabled)
+                {
+                    return sum;
                 }
                 return sum - Mathf.Min(king, black);
             }
@@ -437,6 +441,8 @@ namespace LostCastleDebug
                 "每场恢复: 0=不恢复, 1=恢复最大生命30%, 2=回满");
             BossRushIntermissionSeconds = Config.Bind("BossRush", "IntermissionSeconds", 3f,
                 "Boss 间过场等待秒数 (0~60)");
+            BossRushNoContractExclusion = Config.Bind("BossRush", "NoContractExclusion", true,
+                "Boss Rush 词条不互斥: 君临与黑幕可同时点亮并全额计入风险");
 
             // === 快捷键配置 (可自定义) ===
             KeyItemBrowser = Config.Bind("Keys", "ItemBrowser", KeyCode.F6, "Ctrl+打开/关闭物品浏览器");
@@ -2688,11 +2694,11 @@ namespace LostCastleDebug
             }
         }
 
-        /// <summary>设置单条词条等级；君临与黑幕互斥，点亮任一侧会清空另一侧。</summary>
+        /// <summary>设置单条词条等级；默认君临与黑幕互斥，Boss Rush 词条不互斥时两侧可同时点亮。</summary>
         private void SetContractLevel(ContractDef def, int lv)
         {
             def.Entry.Value = lv;
-            if (lv <= 0)
+            if (lv <= 0 || BossRush.ContractExclusionDisabled)
             {
                 return;
             }
@@ -2820,6 +2826,11 @@ namespace LostCastleDebug
             else
             {
                 GUILayout.Label("协议状态 // 可配置 · 修改自动保存并即时刷新", contractMicroStyle);
+            }
+            if (BossRush.ContractExclusionDisabled)
+            {
+                GUILayout.Space(12f);
+                GUILayout.Label("Boss Rush // 词条不互斥：君临与黑幕可同时点亮", contractEffectActiveStyle);
             }
             GUILayout.EndHorizontal();
 
@@ -3411,6 +3422,10 @@ namespace LostCastleDebug
                 "  冰洞 DLC", tabStyle);
             BossRushIncludeRuin.Value = GUILayout.Toggle(BossRushIncludeRuin.Value,
                 "  遗迹 DLC", tabStyle);
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            BossRushNoContractExclusion.Value = GUILayout.Toggle(BossRushNoContractExclusion.Value,
+                "  词条不互斥（君临与黑幕可同时开启）", tabStyle);
             GUILayout.EndHorizontal();
 
             GUILayout.Label("每场进场恢复", labelStyle);
