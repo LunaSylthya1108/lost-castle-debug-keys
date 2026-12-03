@@ -329,30 +329,12 @@ namespace LostCastleDebug
         }
         internal static int RiskPoints
         {
-            get
-            {
-                return HpLevel + AtkLevel + SpeedLevel + WeakLevel + CorrodeLevel
-                    + ArmorLevel + PrecisionLevel + FragileLevel
-                    + FrenzyLevel + TimeLimitLevel + EliteLevel + BurdenLevel
-                    + ReflectLevel + SuicideLevel + BarrenLevel + CooldownLevel + MedicalLevel
-                    + AggressionLevel + NightmareVariantLevel + EvolutionLevel
-                    + SteelEliteLevel + SteelReinforcementLevel + SteelHpLevel + SteelSpeedLevel
-                    + SteelAttackLevel + SteelReviveLevel + SteelToughnessLevel + SteelAttackSpeedLevel
-                    + SteelOverflowLevel + OverlordCooldownLevel + OverlordBarrageLevel + OverlordBlastLevel
-                    + OverlordPursuitLevel + OverlordHardnessLevel
-                    + OverlordHpLevel + OverlordAttackLevel + OverlordSpeedLevel
-                    + OverlordAttackSpeedLevel + OverlordPierceLevel + OverlordNoFallLevel
-                    + OverlordPhaseGuardLevel
-                    + NecromancerCooldownLevel + NecromancerSoulScytheLevel + NecromancerScytheArrayLevel
-                    + NecromancerPursuitLevel + NecromancerOffHandLevel + NecromancerHpLevel
-                    + NecromancerAttackLevel + NecromancerSpeedLevel + NecromancerAttackSpeedLevel
-                    + BlackBulletLevel + BlackCrystalLevel + BlackBlinkLevel + BlackBurstLevel
-                    + BlackShockwaveLevel + BlackLaserLevel + BlackClapLevel + BlackFanLevel
-                    + BlackStormLevel + BlackFloodLevel + BlackHpLevel + BlackAttackLevel
-                    + BlackSpeedLevel + BlackAttackSpeedLevel;
-            }
+            get { return DebugPlugin.ContractRiskPoints; }
         }
-        internal const int MaxRisk = 264;
+        internal static int MaxRisk
+        {
+            get { return DebugPlugin.ContractRiskCapacity; }
+        }
 
         /// <summary>按总风险折算合约评级；SSS 始终只在达到当前风险上限时出现。</summary>
         internal static string RiskRating

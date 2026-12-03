@@ -209,6 +209,8 @@ namespace LostCastleDebug
             internal Func<int, string> Effect;
             internal ConfigEntry<int> Entry;
             internal int Max;
+            /// <summary>每级风险分：5 / 10 / 20 / 30。</summary>
+            internal int Weight = 5;
         }
 
         private bool showContractPanel;
@@ -216,7 +218,40 @@ namespace LostCastleDebug
         private Vector2 contractScroll;
         private Vector2 contractSetScroll;
         private Vector2 contractOverviewScroll;
-        private ContractDef[] contractDefs;
+        private static ContractDef[] contractDefs;
+
+        /// <summary>按权重累计的已选风险分。</summary>
+        internal static int ContractRiskPoints
+        {
+            get
+            {
+                ContractDef[] defs = ContractDefs();
+                int sum = 0;
+                for (int i = 0; i < defs.Length; i++)
+                {
+                    if (defs[i].Entry != null)
+                    {
+                        sum += Mathf.Clamp(defs[i].Entry.Value, 0, defs[i].Max) * defs[i].Weight;
+                    }
+                }
+                return sum;
+            }
+        }
+
+        /// <summary>按权重累计的风险分上限。</summary>
+        internal static int ContractRiskCapacity
+        {
+            get
+            {
+                ContractDef[] defs = ContractDefs();
+                int sum = 0;
+                for (int i = 0; i < defs.Length; i++)
+                {
+                    sum += defs[i].Max * defs[i].Weight;
+                }
+                return sum;
+            }
+        }
         private int contractGroup;
         private static readonly string[] ContractGroups = { "恶敌", "衰退", "险地", "缺失", "钢甲", "君临", "死灵", "黑幕" };
         private GUIStyle contractWindowStyle;
@@ -2305,7 +2340,7 @@ namespace LostCastleDebug
         }
 
         /// <summary>合约词条定义；效果文案按当前等级实时计算总数值。</summary>
-        private ContractDef[] ContractDefs()
+        private static ContractDef[] ContractDefs()
         {
             if (contractDefs == null)
             {
@@ -2339,18 +2374,18 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#26", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：不屈苏生", Effect = lv => lv > 0 ? "恶灵铠甲首次死亡后原地补生 1 次，补生体不再复活" : "未启用", Entry = ContractSteelReviveLevel, Max = 1 },
                     new ContractDef { Id = "#27", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：千钧韧性", Effect = lv => lv > 0 ? "恶灵铠甲基础与当前韧性提升至 " + (200 * lv) : "未启用", Entry = ContractSteelToughnessLevel, Max = 5 },
                     new ContractDef { Id = "#28", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：迅捷攻势", Effect = lv => lv > 0 ? "真实攻击计时、攻击/技能间隔与前后摇 -" + (10 * lv) + "%（动作速度 x" + (1f / (1f - 0.1f * lv)).ToString("0.##") + "）" : "未启用", Entry = ContractSteelAttackSpeedLevel, Max = 5 },
-                    new ContractDef { Id = "#29", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：疾风骤雨", Effect = lv => lv > 0 ? "全部技能冷却 " + Pct(-8 * lv) + " · 攻击计时推进 " + Pct(50 * lv) : "未启用", Entry = ContractOverlordCooldownLevel, Max = 5 },
-                    new ContractDef { Id = "#30", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：万箭齐发", Effect = lv => lv > 0 ? "箭雨 " + (30 + 6 * lv) + " 支 · 每波水晶弹 " + (8 + 2 * lv) + " 发 · 落点半径 " + Pct(10 * lv) : "未启用", Entry = ContractOverlordBarrageLevel, Max = 5 },
-                    new ContractDef { Id = "#31", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：烈焰扩散", Effect = lv => lv > 0 ? "二阶段贴身爆炸间隔 " + Pct(-12 * lv) + " · 落点偏移 " + Pct(12 * lv) : "未启用", Entry = ContractOverlordBlastLevel, Max = 5 },
-                    new ContractDef { Id = "#32", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：穷追猛打", Effect = lv => lv > 0 ? "突进判定距离 " + Pct(15 * lv) + (lv >= 3 ? " · 每次连段后换武器" : "") : "未启用", Entry = ContractOverlordPursuitLevel, Max = 5 },
-                    new ContractDef { Id = "#33", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：铁壁锋芒", Effect = lv => lv > 0 ? "伤害硬度 " + Pct(20 * lv) + "（每级 +20%）" : "未启用", Entry = ContractOverlordHardnessLevel, Max = 5 },
-                    new ContractDef { Id = "#34", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：不动如山", Effect = lv => lv > 0 ? "两阶段生命值 " + Pct(40 * lv) + "（每级 +40%）" : "未启用", Entry = ContractOverlordHpLevel, Max = 5 },
-                    new ContractDef { Id = "#35", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：灭世锋芒", Effect = lv => lv > 0 ? "两阶段攻击力 " + Pct(30 * lv) + "（每级 +30%）" : "未启用", Entry = ContractOverlordAttackLevel, Max = 5 },
-                    new ContractDef { Id = "#36", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：疾影随行", Effect = lv => lv > 0 ? "两阶段移动速度 " + Pct(20 * lv) + "（每级 +20%）" : "未启用", Entry = ContractOverlordSpeedLevel, Max = 5 },
-                    new ContractDef { Id = "#37", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：迅疾连斩", Effect = lv => lv > 0 ? "两阶段动作速度 " + Pct(5 * lv) + "（每级 +5%）" : "未启用", Entry = ContractOverlordAttackSpeedLevel, Max = 5 },
-                    new ContractDef { Id = "#38", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：穿云利箭", Effect = lv => lv > 0 ? "弓箭状态下射出的箭全部变为穿刺箭，命中后继续飞行" : "未启用", Entry = ContractOverlordPierceLevel, Max = 1 },
-                    new ContractDef { Id = "#39", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：不倒之躯", Effect = lv => lv > 0 ? "堕落的宝藏猎人不会因受击倒地" : "未启用", Entry = ContractOverlordNoFallLevel, Max = 1 },
-                    new ContractDef { Id = "#40", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：君威庇护", Effect = lv => lv > 0 ? "二阶段开始时获得 15 秒无敌" : "未启用", Entry = ContractOverlordPhaseGuardLevel, Max = 1 },
+                    new ContractDef { Id = "#29", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：疾风骤雨", Effect = lv => lv > 0 ? "全部技能冷却 " + Pct(-8 * lv) + " · 攻击计时推进 " + Pct(50 * lv) : "未启用", Entry = ContractOverlordCooldownLevel, Max = 5, Weight = 20 },
+                    new ContractDef { Id = "#30", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：万箭齐发", Effect = lv => lv > 0 ? "箭雨 " + (30 + 6 * lv) + " 支 · 每波水晶弹 " + (8 + 2 * lv) + " 发 · 落点半径 " + Pct(10 * lv) : "未启用", Entry = ContractOverlordBarrageLevel, Max = 5, Weight = 20 },
+                    new ContractDef { Id = "#31", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：烈焰扩散", Effect = lv => lv > 0 ? "二阶段贴身爆炸间隔 " + Pct(-12 * lv) + " · 落点偏移 " + Pct(12 * lv) : "未启用", Entry = ContractOverlordBlastLevel, Max = 5, Weight = 20 },
+                    new ContractDef { Id = "#32", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：穷追猛打", Effect = lv => lv > 0 ? "突进判定距离 " + Pct(15 * lv) + (lv >= 3 ? " · 每次连段后换武器" : "") : "未启用", Entry = ContractOverlordPursuitLevel, Max = 5, Weight = 10 },
+                    new ContractDef { Id = "#33", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：铁壁锋芒", Effect = lv => lv > 0 ? "伤害硬度 " + Pct(20 * lv) + "（每级 +20%）" : "未启用", Entry = ContractOverlordHardnessLevel, Max = 5, Weight = 10 },
+                    new ContractDef { Id = "#34", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：不动如山", Effect = lv => lv > 0 ? "两阶段生命值 " + Pct(40 * lv) + "（每级 +40%）" : "未启用", Entry = ContractOverlordHpLevel, Max = 5, Weight = 10 },
+                    new ContractDef { Id = "#35", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：灭世锋芒", Effect = lv => lv > 0 ? "两阶段攻击力 " + Pct(30 * lv) + "（每级 +30%）" : "未启用", Entry = ContractOverlordAttackLevel, Max = 5, Weight = 5 },
+                    new ContractDef { Id = "#36", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：疾影随行", Effect = lv => lv > 0 ? "两阶段移动速度 " + Pct(20 * lv) + "（每级 +20%）" : "未启用", Entry = ContractOverlordSpeedLevel, Max = 5, Weight = 5 },
+                    new ContractDef { Id = "#37", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：迅疾连斩", Effect = lv => lv > 0 ? "两阶段动作速度 " + Pct(5 * lv) + "（每级 +5%）" : "未启用", Entry = ContractOverlordAttackSpeedLevel, Max = 5, Weight = 5 },
+                    new ContractDef { Id = "#38", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：穿云利箭", Effect = lv => lv > 0 ? "弓箭状态下射出的箭全部变为穿刺箭，命中后继续飞行" : "未启用", Entry = ContractOverlordPierceLevel, Max = 1, Weight = 5 },
+                    new ContractDef { Id = "#39", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：不倒之躯", Effect = lv => lv > 0 ? "堕落的宝藏猎人不会因受击倒地" : "未启用", Entry = ContractOverlordNoFallLevel, Max = 1, Weight = 10 },
+                    new ContractDef { Id = "#40", Group = "君临", Section = "堕落的宝藏猎人专属", Name = "君临：君威庇护", Effect = lv => lv > 0 ? "二阶段开始时获得 15 秒无敌" : "未启用", Entry = ContractOverlordPhaseGuardLevel, Max = 1, Weight = 10 },
                     new ContractDef { Id = "#41", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：亡者狂热", Effect = lv => lv > 0 ? "近战/最终阶段/魂首冷却 " + Pct(-12 * lv) + " · 计时 " + Pct(200 * lv) + "；一阶段范围技冷却 " + Pct(-6 * lv) + " · 计时 " + Pct(25 * lv) : "未启用", Entry = ContractNecromancerCooldownLevel, Max = 5 },
                     new ContractDef { Id = "#42", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：魂门轮回", Effect = lv => lv > 0 ? "每次魔弹门 " + Necromancer.AreaAttackTotal(lv) + " 道（原生 1 道）" : "未启用", Entry = ContractNecromancerSoulScytheLevel, Max = 5 },
                     new ContractDef { Id = "#43", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：万魂雷狱", Effect = lv => lv > 0 ? "每次邪雷 " + Necromancer.AreaAttackTotal(lv) + " 道（原生 1 道）" : "未启用", Entry = ContractNecromancerScytheArrayLevel, Max = 5 },
@@ -2361,20 +2396,20 @@ namespace LostCastleDebug
                     new ContractDef { Id = "#48", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：幽魂疾行", Effect = lv => lv > 0 ? "两阶段移动速度 " + Pct(20 * lv) : "未启用", Entry = ContractNecromancerSpeedLevel, Max = 5 },
                     new ContractDef { Id = "#49", Group = "死灵", Section = "隐藏关亡灵之主专属", Name = "死灵：怨魂连击", Effect = lv => lv > 0 ? "两阶段动作速度 " + Pct(5 * lv) : "未启用", Entry = ContractNecromancerAttackSpeedLevel, Max = 5 },
                     new ContractDef { Id = "#50", Group = "钢甲", Section = "恶灵铠甲专属", Name = "钢甲：恶灵溢出", Effect = lv => lv > 0 ? "每 " + SteelOverflow.IntervalForLevel(lv).ToString("0.#") + " 秒释放 8 个环形魔爆 · 每发造成自身攻击 " + Pct(50 + 25 * lv) + " · 只伤害玩家与玩家方召唤物" : "未启用", Entry = ContractSteelOverflowLevel, Max = 5 },
-                    new ContractDef { Id = "#51", Group = "黑幕", Section = "专属技能", Name = "黑幕：暗弹如雨", Effect = lv => lv > 0 ? "暗弹间隔 " + Pct(-8 * lv) + "（原生 3 秒）" : "未启用", Entry = ContractBlackBulletLevel, Max = 4 },
-                    new ContractDef { Id = "#52", Group = "黑幕", Section = "专属技能", Name = "黑幕：罪晶孵化", Effect = lv => lv > 0 ? "水晶冷却 " + Pct(-8 * lv) + " · 水晶弹间隔 " + Pct(-10 * lv) : "未启用", Entry = ContractBlackCrystalLevel, Max = 4 },
-                    new ContractDef { Id = "#53", Group = "黑幕", Section = "专属技能", Name = "黑幕：瞬影迷踪", Effect = lv => lv > 0 ? "瞬影间隔 " + Pct(-10 * lv) + "（原生 5 秒）" : "未启用", Entry = ContractBlackBlinkLevel, Max = 4 },
-                    new ContractDef { Id = "#54", Group = "黑幕", Section = "专属技能", Name = "黑幕：暗爆缠身", Effect = lv => lv > 0 ? "周身魔爆额外 +" + lv + " 圈 · 每圈 6 个落点" : "未启用", Entry = ContractBlackBurstLevel, Max = 4 },
-                    new ContractDef { Id = "#55", Group = "黑幕", Section = "专属技能", Name = "黑幕：地裂冲击", Effect = lv => lv > 0 ? "地裂冲击间隔 " + Pct(-8 * lv) + "（原生 6 秒）" : "未启用", Entry = ContractBlackShockwaveLevel, Max = 2 },
-                    new ContractDef { Id = "#56", Group = "黑幕", Section = "专属技能", Name = "黑幕：湮灭光柱", Effect = lv => lv > 0 ? "光柱间隔 " + Pct(-8 * lv) + " · 连射间隔 " + Pct(-8 * lv) : "未启用", Entry = ContractBlackLaserLevel, Max = 2 },
-                    new ContractDef { Id = "#57", Group = "黑幕", Section = "专属技能", Name = "黑幕：重锤裂地", Effect = lv => lv > 0 ? "重锤间隔 " + Pct(-8 * lv) + " · 震地伤害 " + Pct(20 * lv) : "未启用", Entry = ContractBlackClapLevel, Max = 2 },
-                    new ContractDef { Id = "#58", Group = "黑幕", Section = "专属技能", Name = "黑幕：魔爆覆盖", Effect = lv => lv > 0 ? "扇形魔爆判定概率 " + Mathf.Min(100, 60 + 8 * lv) + "%（原生 60%）" : "未启用", Entry = ContractBlackFanLevel, Max = 2 },
-                    new ContractDef { Id = "#59", Group = "黑幕", Section = "专属技能", Name = "黑幕：万魔弹幕", Effect = lv => lv > 0 ? "魔弹间隔 " + Pct(-10 * lv) + "（原生 0.5 秒）" : "未启用", Entry = ContractBlackStormLevel, Max = 2 },
-                    new ContractDef { Id = "#60", Group = "黑幕", Section = "专属技能", Name = "黑幕：魔能倾泻", Effect = lv => lv > 0 ? "每次魔爆 " + (3 + lv) + "~" + (4 + lv) + " 个（原生 3~4）· 间隔 " + Pct(-10 * lv) : "未启用", Entry = ContractBlackFloodLevel, Max = 2 },
-                    new ContractDef { Id = "#61", Group = "黑幕", Section = "基础四维", Name = "黑幕：不灭王躯", Effect = lv => lv > 0 ? "三阶段生命值 " + Pct(40 * lv) + "（每级 +40%）" : "未启用", Entry = ContractBlackHpLevel, Max = 5 },
-                    new ContractDef { Id = "#62", Group = "黑幕", Section = "基础四维", Name = "黑幕：暴君之刃", Effect = lv => lv > 0 ? "三阶段攻击力 " + Pct(30 * lv) + "（每级 +30%）" : "未启用", Entry = ContractBlackAttackLevel, Max = 5 },
-                    new ContractDef { Id = "#63", Group = "黑幕", Section = "基础四维", Name = "黑幕：疾行王威", Effect = lv => lv > 0 ? "三阶段移动速度 " + Pct(20 * lv) + "（每级 +20%）" : "未启用", Entry = ContractBlackSpeedLevel, Max = 5 },
-                    new ContractDef { Id = "#64", Group = "黑幕", Section = "基础四维", Name = "黑幕：崩碎连击", Effect = lv => lv > 0 ? "三阶段动作速度 " + Pct(5 * lv) + "（每级 +5%）" : "未启用", Entry = ContractBlackAttackSpeedLevel, Max = 5 },
+                    new ContractDef { Id = "#51", Group = "黑幕", Section = "专属技能", Name = "黑幕：暗弹如雨", Effect = lv => lv > 0 ? "暗弹间隔 " + Pct(-8 * lv) + "（原生 3 秒）" : "未启用", Entry = ContractBlackBulletLevel, Max = 5, Weight = 10 },
+                    new ContractDef { Id = "#52", Group = "黑幕", Section = "专属技能", Name = "黑幕：罪晶孵化", Effect = lv => lv > 0 ? "水晶冷却 " + Pct(-8 * lv) + " · 水晶弹间隔 " + Pct(-10 * lv) : "未启用", Entry = ContractBlackCrystalLevel, Max = 5, Weight = 10 },
+                    new ContractDef { Id = "#53", Group = "黑幕", Section = "专属技能", Name = "黑幕：瞬影迷踪", Effect = lv => lv > 0 ? "瞬影间隔 " + Pct(-10 * lv) + "（原生 5 秒）" : "未启用", Entry = ContractBlackBlinkLevel, Max = 5, Weight = 10 },
+                    new ContractDef { Id = "#54", Group = "黑幕", Section = "专属技能", Name = "黑幕：暗爆缠身", Effect = lv => lv > 0 ? "周身魔爆额外 +" + lv + " 圈 · 每圈 6 个落点" : "未启用", Entry = ContractBlackBurstLevel, Max = 5, Weight = 10 },
+                    new ContractDef { Id = "#55", Group = "黑幕", Section = "专属技能", Name = "黑幕：地裂冲击", Effect = lv => lv > 0 ? "地裂冲击间隔 " + Pct(-8 * lv) + "（原生 6 秒）" : "未启用", Entry = ContractBlackShockwaveLevel, Max = 5, Weight = 5 },
+                    new ContractDef { Id = "#56", Group = "黑幕", Section = "专属技能", Name = "黑幕：湮灭光柱", Effect = lv => lv > 0 ? "光柱间隔 " + Pct(-8 * lv) + " · 连射间隔 " + Pct(-8 * lv) : "未启用", Entry = ContractBlackLaserLevel, Max = 5, Weight = 5 },
+                    new ContractDef { Id = "#57", Group = "黑幕", Section = "专属技能", Name = "黑幕：重锤裂地", Effect = lv => lv > 0 ? "重锤间隔 " + Pct(-8 * lv) + " · 震地伤害 " + Pct(20 * lv) : "未启用", Entry = ContractBlackClapLevel, Max = 5, Weight = 5 },
+                    new ContractDef { Id = "#58", Group = "黑幕", Section = "专属技能", Name = "黑幕：魔爆覆盖", Effect = lv => lv > 0 ? "扇形魔爆判定概率 " + Mathf.Min(100, 60 + 8 * lv) + "%（原生 60%）" : "未启用", Entry = ContractBlackFanLevel, Max = 5, Weight = 5 },
+                    new ContractDef { Id = "#59", Group = "黑幕", Section = "专属技能", Name = "黑幕：万魔弹幕", Effect = lv => lv > 0 ? "魔弹间隔 " + Pct(-10 * lv) + "（原生 0.5 秒）" : "未启用", Entry = ContractBlackStormLevel, Max = 5, Weight = 5 },
+                    new ContractDef { Id = "#60", Group = "黑幕", Section = "专属技能", Name = "黑幕：魔能倾泻", Effect = lv => lv > 0 ? "每次魔爆 " + (3 + lv) + "~" + (4 + lv) + " 个（原生 3~4）· 间隔 " + Pct(-10 * lv) : "未启用", Entry = ContractBlackFloodLevel, Max = 5, Weight = 5 },
+                    new ContractDef { Id = "#61", Group = "黑幕", Section = "基础四维", Name = "黑幕：不灭王躯", Effect = lv => lv > 0 ? "三阶段生命值 " + Pct(40 * lv) + "（每级 +40%）" : "未启用", Entry = ContractBlackHpLevel, Max = 5, Weight = 10 },
+                    new ContractDef { Id = "#62", Group = "黑幕", Section = "基础四维", Name = "黑幕：暴君之刃", Effect = lv => lv > 0 ? "三阶段攻击力 " + Pct(30 * lv) + "（每级 +30%）" : "未启用", Entry = ContractBlackAttackLevel, Max = 5, Weight = 10 },
+                    new ContractDef { Id = "#63", Group = "黑幕", Section = "基础四维", Name = "黑幕：疾行王威", Effect = lv => lv > 0 ? "三阶段移动速度 " + Pct(20 * lv) + "（每级 +20%）" : "未启用", Entry = ContractBlackSpeedLevel, Max = 5, Weight = 10 },
+                    new ContractDef { Id = "#64", Group = "黑幕", Section = "基础四维", Name = "黑幕：崩碎连击", Effect = lv => lv > 0 ? "三阶段动作速度 " + Pct(5 * lv) + "（每级 +5%）" : "未启用", Entry = ContractBlackAttackSpeedLevel, Max = 5, Weight = 10 },
                 };
                 for (int i = 0; i < contractDefs.Length; i++)
                 {
@@ -2490,8 +2525,8 @@ namespace LostCastleDebug
                 }
                 int lv = d.Entry != null ? Mathf.Clamp(d.Entry.Value, 0, d.Max) : 0;
                 count++;
-                maxRisk += d.Max;
-                risk += lv;
+                maxRisk += d.Max * d.Weight;
+                risk += lv * d.Weight;
                 if (lv > 0)
                 {
                     selected++;
@@ -2587,7 +2622,7 @@ namespace LostCastleDebug
             GUILayout.Label(d.Id, contractMicroStyle, GUILayout.Width(40f));
             GUILayout.Label(d.Name, cardTitleStyle);
             GUILayout.FlexibleSpace();
-            GUILayout.Label(lv > 0 ? "RISK +" + lv : "RISK --",
+            GUILayout.Label(lv > 0 ? "RISK +" + (lv * d.Weight) : "RISK --",
                 lv > 0 ? contractEffectActiveStyle : contractMicroStyle, GUILayout.Width(78f));
             GUILayout.EndHorizontal();
 
@@ -2604,8 +2639,8 @@ namespace LostCastleDebug
             {
                 lv = Mathf.Max(0, lv - 1);
             }
-            GUILayout.Label("LV." + lv, lv > 0 ? contractEffectActiveStyle : contractMicroStyle,
-                GUILayout.Width(48f), GUILayout.Height(30f));
+            GUILayout.Label("LV." + lv + " ×" + d.Weight, lv > 0 ? contractEffectActiveStyle : contractMicroStyle,
+                GUILayout.Width(76f), GUILayout.Height(30f));
             if (GUILayout.Button("＋", contractStepperStyle, GUILayout.Width(32f), GUILayout.Height(30f)))
             {
                 lv = Mathf.Min(d.Max, lv + 1);
