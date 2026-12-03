@@ -19,7 +19,7 @@ namespace LostCastleDebug
         internal static ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("LostCastleDebug");
     }
 
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.7.5")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.8.0")]
     public class DebugPlugin : BaseUnityPlugin
     {
         internal static DebugPlugin Instance { get; private set; }
@@ -47,6 +47,7 @@ namespace LostCastleDebug
         private int tab;
         private string search = "";
         private Vector2 scroll;
+        private Vector2 bossRushScroll;
         private Vector2 cheatsScroll;
         private Rect windowRect = new Rect(40f, 30f, 1000f, 720f);
         private bool granting;
@@ -161,6 +162,11 @@ namespace LostCastleDebug
         internal static ConfigEntry<bool> AutoPickupEnabled;
         internal static ConfigEntry<bool> RepeatPassivePickupEnabled;
         internal static ConfigEntry<bool> MonsterHealthEnabled;
+        internal static ConfigEntry<bool> BossRushIncludeHidden;
+        internal static ConfigEntry<bool> BossRushIncludeIceCave;
+        internal static ConfigEntry<bool> BossRushIncludeRuin;
+        internal static ConfigEntry<int> BossRushRecoveryMode;
+        internal static ConfigEntry<float> BossRushIntermissionSeconds;
         internal static ConfigEntry<KeyCode> KeyItemBrowser;
         internal static ConfigEntry<KeyCode> KeyForceBossDie;
         internal static ConfigEntry<KeyCode> KeyClearField;
@@ -420,6 +426,18 @@ namespace LostCastleDebug
             MonsterHealthEnabled = Config.Bind("Cheats", "ShowMonsterHealth", true,
                 "在小怪与 Boss 脚下显示血条与 当前生命/最大生命 (友军不显示)");
 
+            // === Boss Rush ===
+            BossRushIncludeHidden = Config.Bind("BossRush", "IncludeHidden", true,
+                "路线包含隐藏关亡灵之主");
+            BossRushIncludeIceCave = Config.Bind("BossRush", "IncludeIceCave", false,
+                "路线追加冰洞 DLC Boss");
+            BossRushIncludeRuin = Config.Bind("BossRush", "IncludeRuin", false,
+                "路线追加遗迹 DLC Boss");
+            BossRushRecoveryMode = Config.Bind("BossRush", "RecoveryMode", 1,
+                "每场恢复: 0=不恢复, 1=恢复最大生命30%, 2=回满");
+            BossRushIntermissionSeconds = Config.Bind("BossRush", "IntermissionSeconds", 3f,
+                "Boss 间过场等待秒数 (0~60)");
+
             // === 快捷键配置 (可自定义) ===
             KeyItemBrowser = Config.Bind("Keys", "ItemBrowser", KeyCode.F6, "Ctrl+打开/关闭物品浏览器");
             KeyForceBossDie = Config.Bind("Keys", "ForceBossDie", KeyCode.F11, "Ctrl+强制Boss死亡");
@@ -463,6 +481,7 @@ namespace LostCastleDebug
         private void OnDestroy()
         {
             if (Instance == this) Instance = null;
+            BossRush.Reset();
             RestorePause();
             GodSwordBerserk.Reset();
             UnregisterLogCallback();
@@ -525,6 +544,7 @@ namespace LostCastleDebug
             EquipOptimizer.ResetLogged();
             BossStageTracePatch.ResetRecovered();
             LunaticMode.OnSceneChanged();
+            BossRush.OnSceneLoaded(scene.name);
         }
 
         private void Update()
@@ -631,6 +651,7 @@ namespace LostCastleDebug
 
             // 炼狱模式: 每秒结算合约效果
             LunaticMode.Tick();
+            BossRush.Tick();
             SteelOverflow.Tick();
 
             // 无敌: 每 0.2s 拉满血 (节流)
@@ -1776,7 +1797,7 @@ namespace LostCastleDebug
             DrawMonsterHealthOverlay();
             if (showMaster)
             {
-                string[] names = { "物品", "角色", "关卡", "调试开关", "日志", "性能" };
+                string[] names = { "物品", "角色", "关卡", "调试开关", "日志", "性能", "Boss Rush" };
                 int mt = Mathf.Clamp(masterTab, 0, names.Length - 1);
                 windowRect = GUILayout.Window(918273, windowRect, DrawMaster,
                     "Lost Castle 总调试面板 — " + names[mt] + "   (F2 开关)", windowStyle);
@@ -2297,6 +2318,7 @@ namespace LostCastleDebug
             MasterTab("调试开关", 3);
             MasterTab("日志", 4);
             MasterTab("性能", 5);
+            MasterTab("Boss Rush", 6);
             GUILayout.FlexibleSpace();
             if (GUILayout.Button("关闭 (F2)", tabStyle, GUILayout.Width(90), GUILayout.Height(30)))
             {
@@ -2323,6 +2345,7 @@ namespace LostCastleDebug
                     break;
                 case 4: DrawLogContent(); break;
                 case 5: DrawPerfContent(); break;
+                case 6: DrawBossRushContent(); break;
             }
             GUILayout.EndVertical();
 
@@ -3352,6 +3375,110 @@ namespace LostCastleDebug
                 Traverse.Create(sc).Field("isTestScene").SetValue(false);
                 SingleLog.Log.LogWarning("[SKIP] direct scene failed: " + ex);
             }
+        }
+
+        private void DrawBossRushContent()
+        {
+            bool previousEnabled = GUI.enabled;
+            List<BossRushEntry> entries = BossRush.GetDisplayRoute();
+            int total = BossRush.State != BossRushState.Idle ? BossRush.RouteCount : entries.Count;
+            TimeSpan time = TimeSpan.FromSeconds(BossRush.Elapsed);
+
+            GUILayout.Label("—— Boss Rush · 单人连续 Boss 战 ——", headerStyle);
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("状态：" + BossRush.StateText, labelStyle, GUILayout.Width(180));
+            GUILayout.Label("进度：" + BossRush.CompletedCount + " / " + total, labelStyle, GUILayout.Width(160));
+            GUILayout.Label("用时：" + time.ToString(@"mm\:ss"), labelStyle, GUILayout.Width(160));
+            if (BossRush.State == BossRushState.Intermission)
+            {
+                GUILayout.Label("下一场：" + BossRush.IntermissionRemaining.ToString("0.0") + " 秒", labelStyle);
+            }
+            GUILayout.EndHorizontal();
+            BossRushEntry current = BossRush.State != BossRushState.Idle ? BossRush.CurrentEntry : null;
+            if (current != null)
+            {
+                GUILayout.Label("当前：" + current.Chapter + " · " + current.SceneName
+                    + " · " + current.Level + " / " + current.Type, labelStyle);
+            }
+            GUILayout.Label(BossRush.StatusMessage, dimStyle);
+            GUILayout.Label("保留当前装备、属性、炼狱与合约；隔离金箱、战役存档、图鉴、解锁和成就。", dimStyle);
+
+            GUI.enabled = previousEnabled && !BossRush.IsRunning;
+            GUILayout.BeginHorizontal();
+            BossRushIncludeHidden.Value = GUILayout.Toggle(BossRushIncludeHidden.Value,
+                "  隐藏关亡灵之主", tabStyle);
+            BossRushIncludeIceCave.Value = GUILayout.Toggle(BossRushIncludeIceCave.Value,
+                "  冰洞 DLC", tabStyle);
+            BossRushIncludeRuin.Value = GUILayout.Toggle(BossRushIncludeRuin.Value,
+                "  遗迹 DLC", tabStyle);
+            GUILayout.EndHorizontal();
+
+            GUILayout.Label("每场进场恢复", labelStyle);
+            string[] recoveryNames = { "不恢复", "最大生命 30%", "回满" };
+            int recoveryMode = Mathf.Clamp(BossRushRecoveryMode.Value, 0, 2);
+            GUILayout.BeginHorizontal();
+            for (int i = 0; i < recoveryNames.Length; i++)
+            {
+                if (GUILayout.Button(recoveryNames[i], recoveryMode == i ? tabActiveStyle : tabStyle,
+                    GUILayout.Height(28)))
+                {
+                    BossRushRecoveryMode.Value = i;
+                }
+            }
+            GUILayout.EndHorizontal();
+            GUILayout.BeginHorizontal();
+            GUILayout.Label("Boss 间等待", labelStyle, GUILayout.Width(110));
+            float seconds = Mathf.Clamp(BossRushIntermissionSeconds.Value, 0f, 60f);
+            seconds = Mathf.Round(GUILayout.HorizontalSlider(seconds, 0f, 60f,
+                GUILayout.Width(300)) * 2f) * 0.5f;
+            if (Mathf.Abs(seconds - BossRushIntermissionSeconds.Value) > 0.01f)
+            {
+                BossRushIntermissionSeconds.Value = seconds;
+            }
+            GUILayout.Label(seconds.ToString("0.0") + " 秒", labelStyle, GUILayout.Width(70));
+            GUILayout.EndHorizontal();
+
+            GUI.enabled = previousEnabled;
+            GUILayout.BeginHorizontal();
+            GUI.enabled = previousEnabled && !BossRush.IsRunning;
+            if (GUILayout.Button(BossRush.State == BossRushState.Idle ? "开始 Boss Rush" : "重新开始",
+                tabActiveStyle, GUILayout.Width(170), GUILayout.Height(32)))
+            {
+                if (BossRush.StartRun())
+                {
+                    SetBrowser(false);
+                }
+            }
+            GUI.enabled = previousEnabled && BossRush.State == BossRushState.Fighting;
+            if (GUILayout.Button("跳过当前 Boss", tabStyle, GUILayout.Width(150), GUILayout.Height(32)))
+            {
+                BossRush.SkipCurrent();
+            }
+            GUI.enabled = previousEnabled && BossRush.State != BossRushState.Idle;
+            if (GUILayout.Button(BossRush.IsRunning ? "中止 Rush" : "清除结果",
+                tabStyle, GUILayout.Width(130), GUILayout.Height(32)))
+            {
+                BossRush.Abort();
+            }
+            GUI.enabled = previousEnabled;
+            GUILayout.EndHorizontal();
+
+            GUILayout.Label("路线（固定顺序；运行中为开始时的快照）", labelStyle);
+            bossRushScroll = GUILayout.BeginScrollView(bossRushScroll, GUILayout.ExpandHeight(true));
+            for (int i = 0; i < entries.Count; i++)
+            {
+                string prefix = BossRush.State != BossRushState.Idle && i < BossRush.CompletedCount
+                    ? "[x] " : BossRush.State != BossRushState.Idle && i == BossRush.CurrentIndex ? "> " : "    ";
+                GUILayout.Label(prefix + (i + 1).ToString("00") + ". " + entries[i].Chapter
+                    + " · " + entries[i].SceneName,
+                    i == BossRush.CurrentIndex && BossRush.State != BossRushState.Idle ? headerStyle : labelStyle);
+            }
+            if (entries.Count == 0)
+            {
+                GUILayout.Label("进入单人战役后可读取原生 Boss 路线。", dimStyle);
+            }
+            GUILayout.EndScrollView();
+            GUI.enabled = previousEnabled;
         }
 
         // === 调试开关 ===

@@ -773,6 +773,7 @@ namespace LostCastleDebug
 
         private static void Postfix(BossStageCtrl __instance)
         {
+            if (BossRush.SuppressNativeRewards) return;
             // P3-13: Config 开关, 默认开启
             if (DebugPlugin.BossForceExitEnabled == null || !DebugPlugin.BossForceExitEnabled.Value) return;
 

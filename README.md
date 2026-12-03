@@ -1,6 +1,6 @@
 ﻿# Lost Castle Debug Keys
 
-基于 BepInEx 5 的《Lost Castle》调试与难度改造插件：属性刷满、物品浏览器、God/Holy Sword 强化连段、炼狱模式与危机合约、Boss 卡关修复、自动拾取。
+基于 BepInEx 5 的《Lost Castle》调试与难度改造插件：属性刷满、物品浏览器、God/Holy Sword 强化连段、炼狱模式与危机合约、单机 Boss Rush、Boss 卡关修复、自动拾取。
 
 ## 快速开始
 
@@ -15,7 +15,7 @@ copy bin\Release\netstandard2.1\LostCastleDebug.dll <游戏目录>\BepInEx\plugi
 
 | 模块 | 默认 | 说明 |
 | --- | --- | --- |
-| F2 总调试面板 | 开 | 物品 / 角色 / 关卡 / 开关 / 日志 / 性能 六页签，打开即暂停 |
+| F2 总调试面板 | 开 | 物品 / 角色 / 关卡 / 开关 / 日志 / 性能 / Boss Rush 七页签，打开即暂停 |
 | 物品浏览器 | 开 | 列出全部武器、防具、被动、主动，点击即刷，`♥` 收藏置顶 |
 | 敌人血条 | 开 | 小怪与 Boss 脚下显示血量；友军、死亡与镜头外不显示 |
 | 炼狱模式 | 开 | 敌人生命 ×3、速度 +40%、伤害 ×1.5，玩家伤害 ×0.7 |
@@ -23,6 +23,7 @@ copy bin\Release\netstandard2.1\LostCastleDebug.dll <游戏目录>\BepInEx\plugi
 | 掉落与被动调试 | 可调 | 6 米自动拾取、四色宝石 999 堆叠、同名被动叠加 |
 | God/Holy Sword | 开 | 保留原生技能的强化连段与狂暴加成 |
 | 章节直达 | 开 | 跨章节选择普通场景、奖励房与 Boss |
+| Boss Rush | 手动 | 固定顺序连续挑战原生 Boss 房，保留构筑并隔离战役奖励与存档 |
 | Boss 卡关修复 | 开 | 补播死亡流程、移动或激活出口，不跳过结算 |
 | 解锁帧率 | 开 | 关闭垂直同步，默认 240 帧 |
 | 其它作弊 | 关 | 强制扣血、无技能 CD、护甲移速 |
@@ -41,6 +42,16 @@ copy bin\Release\netstandard2.1\LostCastleDebug.dll <游戏目录>\BepInEx\plugi
 | `Ctrl + F2` | 导出物品列表 |
 | `Control + Shift + J` | 释放 God/Holy Sword 强化连段 |
 | `Shift + 点击物品` | 一次刷 5 个 |
+
+## Boss Rush
+
+进入单人战役后打开 `F2 → Boss Rush`，配置路线和恢复方式，再点击「开始 Boss Rush」。首版仅支持单人游戏，不重置当前装备、属性、炼狱模式或危机合约，也不推进普通战役。
+
+路线在开始时生成快照：按原生列表顺序依次加入第一章至第五章全部 Boss 场景，再追加隐藏关亡灵之主（默认开启）；冰洞与遗迹 DLC 默认关闭，可选追加在路线末尾。同名场景跨章节去重，不使用随机抽取。最终阶段全灭并稳定结算后才切场；角色死亡则本次挑战失败。
+
+每场进场可选不恢复、恢复最大生命 30%（默认）或回满；Boss 间默认等待 3 秒，可调为 0~60 秒。「跳过当前 Boss」调用原生死亡流程，仍需等待多阶段真实结算。
+
+Rush 期间隔离 Boss 金箱、战役与图鉴存档、物品解锁、成就、炼狱清房奖励以及亡灵之主的原生结局，避免写入普通战役进度。离开 Rush 场景后恢复正常原生结算。
 
 ## 炼狱模式
 
@@ -196,6 +207,9 @@ copy bin\Release\netstandard2.1\LostCastleDebug.dll <游戏目录>\BepInEx\plugi
 | Cheats | `AutoPickup` | `false` | 6 米内原生拾取 |
 | Cheats | `RepeatPassivePickup` | `false` | 同名被动独立叠加 |
 | Cheats | `ShowMonsterHealth` | `true` | 敌人血条 |
+| BossRush | `IncludeHidden` / `IncludeIceCave` / `IncludeRuin` | `true` / `false` / `false` | 隐藏关与 DLC 路线开关 |
+| BossRush | `RecoveryMode` | `1` | 0 不恢复、1 最大生命 30%、2 回满 |
+| BossRush | `IntermissionSeconds` | `3` | Boss 间等待秒数，0~60 |
 | Performance | `UnlockFrameRate` / `TargetFrameRate` | `true` / `240` | 解锁帧率 |
 | Lunatic | `Enabled` | `true` | 炼狱模式开关 |
 | Lunatic | `EnemyHpMult` / `EnemySpeedAdd` | `3` / `0.4` | 敌人生命与速度 |
@@ -215,10 +229,12 @@ copy bin\Release\netstandard2.1\LostCastleDebug.dll <游戏目录>\BepInEx\plugi
 | `[COMBO]` / `[WEAPON]` | 强化连段与 Holy Sword 强化 |
 | `[LUNATIC]` / `[STEEL]` / `[OVERLORD]` / `[NECROMANCER]` | 炼狱、合约、钢甲、君临与死灵 |
 | `[SKIP]` | 跨章节场景直达 |
+| `[BOSSRUSH]` | Rush 切场、战斗、恢复、完成与失败状态 |
 
 ## 版本
 
-- **当前**：50 条合约与「钢甲 / 君临 / 死灵」专属词条、炼狱 99 堆叠、四色宝石 999 与自动拾取、同名被动叠加、跨章节直达、亡灵之主双阶段修复
+- **v2.8.0**：新增单机 Boss Rush 连续挑战、恢复配置与原生奖励隔离
+- **v2.7.5**：50 条合约与「钢甲 / 君临 / 死灵」专属词条、炼狱 99 堆叠、四色宝石 999 与自动拾取、同名被动叠加、跨章节直达、亡灵之主双阶段修复
 - **v2.7.4**：P0-P3 修复与文件拆分
 - **v2.6**：Boss 多阶段卡关修复 + 强化连段 + MaxStat
 - **v2.5**：物品浏览器 / 一键被动 / 无技能 CD

@@ -752,7 +752,7 @@ namespace LostCastleDebug
         /// <summary>原生房间清场确认后发放炼狱保底奖励；同一房间实例只发一次。</summary>
         internal static void OnRoomClear(GameStage stage)
         {
-            if (!Enabled || stage == null)
+            if (BossRush.SuppressNativeRewards || !Enabled || stage == null)
             {
                 return;
             }
