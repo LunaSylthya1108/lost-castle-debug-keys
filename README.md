@@ -53,6 +53,8 @@ copy bin\Release\netstandard2.1\LostCastleDebug.dll <游戏目录>\BepInEx\plugi
 
 Boss Rush 默认关闭词条互斥，君临与黑幕可以同时点亮，风险分按全部词条全额累计；可在同一页签关闭该开关恢复原生互斥。
 
+同一 Boss 因节日皮肤等不同场景再次出现时，默认自动跳过该场（不计数、不结算），避免路线重复；噩梦、II 与多阶段等独立战斗不会被当作重复。开始时会记录完整路线，跳过时输出 `[BOSSRUSH] duplicate boss skipped`。
+
 Rush 期间隔离 Boss 金箱、战役与图鉴存档、物品解锁、成就、炼狱清房奖励以及亡灵之主的原生结局，避免写入普通战役进度。离开 Rush 场景后恢复正常原生结算。
 
 ## 炼狱模式
@@ -213,6 +215,7 @@ Rush 期间隔离 Boss 金箱、战役与图鉴存档、物品解锁、成就、
 | BossRush | `RecoveryMode` | `1` | 0 不恢复、1 最大生命 30%、2 回满 |
 | BossRush | `IntermissionSeconds` | `3` | Boss 间等待秒数，0~60 |
 | BossRush | `NoContractExclusion` | `true` | 词条不互斥，君临与黑幕可同时开启 |
+| BossRush | `SkipDuplicateBoss` | `true` | 自动跳过重复 Boss 场景 |
 | Performance | `UnlockFrameRate` / `TargetFrameRate` | `true` / `240` | 解锁帧率 |
 | Lunatic | `Enabled` | `true` | 炼狱模式开关 |
 | Lunatic | `EnemyHpMult` / `EnemySpeedAdd` | `3` / `0.4` | 敌人生命与速度 |
@@ -236,6 +239,7 @@ Rush 期间隔离 Boss 金箱、战役与图鉴存档、物品解锁、成就、
 
 ## 版本
 
+- **v2.8.2**：Boss Rush 自动跳过重复 Boss，并记录完整路线
 - **v2.8.1**：Boss Rush 下词条不互斥，君临与黑幕可同时点亮
 - **v2.8.0**：新增单机 Boss Rush 连续挑战、恢复配置与原生奖励隔离
 - **v2.7.5**：50 条合约与「钢甲 / 君临 / 死灵」专属词条、炼狱 99 堆叠、四色宝石 999 与自动拾取、同名被动叠加、跨章节直达、亡灵之主双阶段修复

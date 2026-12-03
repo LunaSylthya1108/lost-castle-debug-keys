@@ -53,6 +53,7 @@ namespace LostCastleDebug
         private static float bossDeadSince = -1f;
         private static float intermissionAt;
         private static bool suppressNativeRewards;
+        private static readonly HashSet<string> foughtBossKeys = new HashSet<string>();
 
         internal static BossRushState State => state;
         internal static int CurrentIndex => currentIndex;
@@ -139,10 +140,16 @@ namespace LostCastleDebug
             elapsed = 0f;
             sceneReadySince = -1f;
             bossDeadSince = -1f;
+            foughtBossKeys.Clear();
             suppressNativeRewards = true;
             SingleLog.Log.LogInfo("[BOSSRUSH] start routeCount=" + route.Count
                 + " hidden=" + IncludeHidden() + " iceCave=" + IncludeIceCave()
                 + " ruin=" + IncludeRuin() + " recovery=" + RecoveryMode());
+            for (int i = 0; i < route.Count; i++)
+            {
+                SingleLog.Log.LogInfo("[BOSSRUSH] route " + (i + 1) + "/" + route.Count
+                    + " " + route[i].Chapter + " " + route[i].SceneName);
+            }
             return LoadCurrent(sc);
         }
 
@@ -177,6 +184,7 @@ namespace LostCastleDebug
             elapsed = 0f;
             sceneReadySince = -1f;
             bossDeadSince = -1f;
+            foughtBossKeys.Clear();
             suppressNativeRewards = false;
         }
 
@@ -301,13 +309,121 @@ namespace LostCastleDebug
                 return;
             }
 
+            List<string> keys = CollectBossKeys(ctrl);
+            if (SkipDuplicateBoss() && IsDuplicateRoom(keys))
+            {
+                StatusMessage = "检测到重复 Boss，已跳过 " + entry.Chapter + " · " + entry.SceneName;
+                SingleLog.Log.LogWarning("[BOSSRUSH] duplicate boss skipped index=" + currentIndex
+                    + " scene=" + entry.SceneName + " key=" + string.Join("/", keys.ToArray())
+                    + " fought=" + string.Join("/", new List<string>(foughtBossKeys).ToArray()));
+                sceneReadySince = -1f;
+                bossDeadSince = -1f;
+                AdvanceAfterDuplicate(sc);
+                return;
+            }
+            for (int i = 0; i < keys.Count; i++)
+            {
+                foughtBossKeys.Add(keys[i]);
+            }
+
             ApplyRecovery(hero);
             sceneReadySince = -1f;
             bossDeadSince = -1f;
             state = BossRushState.Fighting;
             StatusMessage = "击败当前 Boss；多阶段形态全部死亡后才会过场。";
             SingleLog.Log.LogInfo("[BOSSRUSH] fighting index=" + currentIndex
-                + " scene=" + entry.SceneName + " hp=" + hero.propertiesInspector.CurrentHp);
+                + " scene=" + entry.SceneName + " boss=" + string.Join("/", keys.ToArray())
+                + " hp=" + hero.propertiesInspector.CurrentHp);
+        }
+
+        /// <summary>整场 Boss 身份均可归一到已击败的 Boss 时判定为重复场景。</summary>
+        private static bool IsDuplicateRoom(List<string> keys)
+        {
+            if (keys.Count == 0 || foughtBossKeys.Count == 0)
+            {
+                return false;
+            }
+            for (int i = 0; i < keys.Count; i++)
+            {
+                if (!foughtBossKeys.Contains(keys[i]))
+                {
+                    return false;
+                }
+            }
+            return true;
+        }
+
+        private static void AdvanceAfterDuplicate(GameStageCtrl sc)
+        {
+            if (currentIndex >= route.Count - 1)
+            {
+                state = BossRushState.Completed;
+                StatusMessage = "剩余场景均为重复 Boss，Boss Rush 结束。";
+                SingleLog.Log.LogInfo("[BOSSRUSH] completed with skipped duplicates");
+                return;
+            }
+            currentIndex++;
+            LoadCurrent(sc);
+        }
+
+        private static List<string> CollectBossKeys(BossStageCtrl ctrl)
+        {
+            List<string> keys = new List<string>();
+            if (ctrl == null || ctrl.boss_list == null)
+            {
+                return keys;
+            }
+            for (int i = 0; i < ctrl.boss_list.Count; i++)
+            {
+                string key = NormalizeBossKey(ctrl.boss_list[i]);
+                if (!string.IsNullOrEmpty(key) && !keys.Contains(key))
+                {
+                    keys.Add(key);
+                }
+            }
+            return keys;
+        }
+
+        /// <summary>按怪物数据名归一：去掉节日皮肤等纯外观后缀；噩梦、II、P2 等独立战斗保留。</summary>
+        private static string NormalizeBossKey(Monster boss)
+        {
+            if (boss == null)
+            {
+                return null;
+            }
+            string name = boss.monsterData != null ? boss.monsterData.Name : boss.name;
+            if (string.IsNullOrEmpty(name))
+            {
+                return null;
+            }
+            string lower = name.ToLowerInvariant();
+            string[] variants =
+            {
+                "chinesenewyear", "christmasparty", "springfestival", "christmas",
+                "halloween", "newyear", "party"
+            };
+            bool stripped = true;
+            while (stripped)
+            {
+                stripped = false;
+                for (int i = 0; i < variants.Length; i++)
+                {
+                    string suffix = "_" + variants[i];
+                    if (lower.Length > suffix.Length && lower.EndsWith(suffix))
+                    {
+                        lower = lower.Substring(0, lower.Length - suffix.Length);
+                        stripped = true;
+                        break;
+                    }
+                }
+            }
+            return lower;
+        }
+
+        private static bool SkipDuplicateBoss()
+        {
+            return DebugPlugin.BossRushSkipDuplicateBoss == null
+                || DebugPlugin.BossRushSkipDuplicateBoss.Value;
         }
 
         private static void TickFighting(DDSystem dd, GameStageCtrl sc, float now)

@@ -19,7 +19,7 @@ namespace LostCastleDebug
         internal static ManualLogSource Log = BepInEx.Logging.Logger.CreateLogSource("LostCastleDebug");
     }
 
-    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.8.1")]
+    [BepInPlugin("local.lostcastle.debug", "Lost Castle Debug Keys", "2.8.2")]
     public class DebugPlugin : BaseUnityPlugin
     {
         internal static DebugPlugin Instance { get; private set; }
@@ -168,6 +168,7 @@ namespace LostCastleDebug
         internal static ConfigEntry<int> BossRushRecoveryMode;
         internal static ConfigEntry<float> BossRushIntermissionSeconds;
         internal static ConfigEntry<bool> BossRushNoContractExclusion;
+        internal static ConfigEntry<bool> BossRushSkipDuplicateBoss;
         internal static ConfigEntry<KeyCode> KeyItemBrowser;
         internal static ConfigEntry<KeyCode> KeyForceBossDie;
         internal static ConfigEntry<KeyCode> KeyClearField;
@@ -443,6 +444,8 @@ namespace LostCastleDebug
                 "Boss 间过场等待秒数 (0~60)");
             BossRushNoContractExclusion = Config.Bind("BossRush", "NoContractExclusion", true,
                 "Boss Rush 词条不互斥: 君临与黑幕可同时点亮并全额计入风险");
+            BossRushSkipDuplicateBoss = Config.Bind("BossRush", "SkipDuplicateBoss", true,
+                "Boss Rush 自动跳过重复 Boss（含季节与噩梦变体）");
 
             // === 快捷键配置 (可自定义) ===
             KeyItemBrowser = Config.Bind("Keys", "ItemBrowser", KeyCode.F6, "Ctrl+打开/关闭物品浏览器");
@@ -3426,6 +3429,8 @@ namespace LostCastleDebug
             GUILayout.BeginHorizontal();
             BossRushNoContractExclusion.Value = GUILayout.Toggle(BossRushNoContractExclusion.Value,
                 "  词条不互斥（君临与黑幕可同时开启）", tabStyle);
+            BossRushSkipDuplicateBoss.Value = GUILayout.Toggle(BossRushSkipDuplicateBoss.Value,
+                "  自动跳过重复 Boss", tabStyle);
             GUILayout.EndHorizontal();
 
             GUILayout.Label("每场进场恢复", labelStyle);
